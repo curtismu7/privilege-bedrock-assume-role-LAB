@@ -21,6 +21,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     expect(modal).toHaveTextContent(/nothing leaves this machine/);
     expect(modal).toHaveTextContent(/2026-11-21 release-notes claims are sourced/);
     expect(modal).toHaveTextContent(/UNVERIFIED/);
+    expect(modal).toHaveTextContent(/Real is not built/);
     expect(MODE_LINES.mock).toMatch(/UNVERIFIED/);
     await user.click(screen.getByTestId("mode-modal-ok"));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
@@ -28,7 +29,8 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
       await nav(user, p);
       expect(screen.queryByTestId("banner"), p).toBeNull();
       expect(document.querySelector("main > .banner"), p).toBeNull();
-      // The claim label that stays on every page once the modal is dismissed: the Limits tab is named UNVERIFIED in the nav.
+      // The claim label that stays on every page once the modal is dismissed: an UNVERIFIED badge in the header and the Limits tab named UNVERIFIED in the nav.
+      expect(screen.getByTestId("claim-label"), p).toHaveTextContent("UNVERIFIED");
       expect(screen.getByRole("link", { name: "Limits (UNVERIFIED)" }), p).toBeInTheDocument();
     }
     expect(screen.queryByTestId("mode-modal")).toBeNull();
