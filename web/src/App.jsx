@@ -23,10 +23,12 @@ export const PAGES = [
   { id: "limits", label: "Limits (UNVERIFIED)", View: LimitsPage },
 ];
 // The Real-or-mock modal (shared mode-modal) replaces the long simulation banner. This lab has no Real (the server says "not built yet" and answers 409),
-// so the mode is fixed at MOCK; the line keeps the claim label the old banner carried (only the 2026-11-21 release-notes claims are sourced, the rest is UNVERIFIED),
+// so the mode is fixed at MOCK; the line keeps the claim label the old banner carried (release-notes claims are taken as written, the rest is UNVERIFIED),
 // and the header keeps an UNVERIFIED badge beside the mode badge so the label stays on every page after "Got it".
+// `real` is deliberately a "not built" line: if a live mode is ever wired, the shared default REAL text ("runs against your real tenant") must never show for this lab.
 export const MODE_LINES = {
-  mock: "Simulated: a mock gateway, IAM evaluator, Bedrock and Vertex AI and a lab clock; nothing leaves this machine, and Real is not built. Only the 2026-11-21 release-notes claims are sourced; everything else is this lab's own model and UNVERIFIED.",
+  mock: "Simulated: a mock gateway, IAM evaluator, Bedrock and Vertex AI and a lab clock; nothing leaves this machine, and Real is not built. The claims are taken from the 2026-11-21 release notes, not checked against the product; the rest is this lab's own model and UNVERIFIED.",
+  real: "Real is not built in this lab: nothing here runs against a tenant or AWS.",
 };
 // One line per page above the content.
 const PAGE_INTRO = {

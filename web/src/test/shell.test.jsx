@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { BANNER } from "../../../server/src/data.js";
 import { validateConfig } from "../../../server/src/customer.js";
 import { VERTICALS } from "../../../server/src/cast.js";
 import { jsonResponse } from "./harness.js";
 import { nav, screen, text, useLabHarness, userEvent, waitFor, within } from "./util.jsx";
-import { isPresenterKey, MODE_LINES } from "../App.jsx";
+import App, { isPresenterKey, MODE_LINES } from "../App.jsx";
 import { WORKSPACE_ID, WORKSPACE_FORGOTTEN, fillRandom, noteWorkspaceHeaders } from "../workspace.js";
 import { dialogItems } from "../talk.js";
 
@@ -19,7 +19,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     expect(modal).toHaveAttribute("data-mode", "mock");
     expect(modal).toHaveTextContent("MOCK");
     expect(modal).toHaveTextContent(/nothing leaves this machine/);
-    expect(modal).toHaveTextContent(/2026-11-21 release-notes claims are sourced/);
+    expect(modal).toHaveTextContent(/taken from the 2026-11-21 release notes, not checked against the product/);
     expect(modal).toHaveTextContent(/UNVERIFIED/);
     expect(modal).toHaveTextContent(/Real is not built/);
     expect(MODE_LINES.mock).toMatch(/UNVERIFIED/);
@@ -34,6 +34,20 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
       expect(screen.getByRole("link", { name: "Limits (UNVERIFIED)" }), p).toBeInTheDocument();
     }
     expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
+
+  it("a reload in the same session does not show the modal again", async () => {
+    const user = await h.mount();
+    await user.click(screen.getByTestId("mode-modal-ok"));
+    cleanup();
+    render(<App />); // same sessionStorage, as after a page reload
+    await screen.findByTestId("mode");
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
+
+  it("the shared default REAL text can never show: MODE_LINES.real says Real is not built", () => {
+    expect(MODE_LINES.real).toMatch(/Real is not built/);
+    expect(MODE_LINES.real).not.toMatch(/your real tenant/);
   });
 
   it("the server's banner field is still sent (a server test pins it) but the page no longer draws it", async () => {
@@ -79,6 +93,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     await user.click(screen.getByTestId("mode-modal-ok"));
     await user.click(screen.getByTestId("presenter"));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
+    expect(screen.getByTestId("claim-label")).toHaveTextContent("UNVERIFIED"); // the persistent claim label survives presenter mode
     expect(screen.getByTestId("presenter-say")).toHaveTextContent(/The claims taken from the 2026-11-21 release notes/);
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.getByTestId("presenter")).toHaveAttribute("aria-pressed", "false"));

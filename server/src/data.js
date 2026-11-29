@@ -1,4 +1,4 @@
-// Text and placeholder identifiers the page and the API show. The banner is the one honesty text: what is simulated, and that
+// Text and placeholder identifiers the page and the API show. The banner is the honesty text the server still sends (the page shows the shorter MODE_LINES in the modal instead): what is simulated, and that
 // everything beyond the 2026-11-21 release notes is UNVERIFIED (this lab's own model).
 // Every identifier below is a PLACEHOLDER: account ids are made-up digit runs, names start with "example", hosts end in .example.
 export const LAB_ID = 'privilege-bedrock-assume-role-lab';
