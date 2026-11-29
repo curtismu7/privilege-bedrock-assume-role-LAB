@@ -25,7 +25,7 @@ export const PAGES = [
 export const BANNER_UNKNOWN = "SIMULATED. Mock gateway, mock IAM, mock Bedrock and Vertex AI and a lab clock; nothing leaves this machine. Everything beyond the 2026-11-21 release-notes claims is this lab's own model and UNVERIFIED.";
 // One line per page above the content.
 const PAGE_INTRO = {
-  "assumed-role": "An LLM key that stores no cloud credential reaches Bedrock under an assumed IAM role. Compare the two key objects, edit the trust and permission policies, run a scenario or your own call: the verdict names the result and its fix, then the six hops of the call and what the run left behind.",
+  "assumed-role": (cast) => `An LLM key that stores no cloud credential reaches Bedrock under an assumed IAM role.${cast?.castBrand && cast?.castApp ? ` In this story the key serves ${cast.castApp} at ${cast.castBrand}.` : ""} Compare the two key objects, edit the trust and permission policies, run a scenario or your own call: the verdict names the result and its fix, then the six hops of the call and what the run left behind.`,
   vertex: "On Vertex AI the gateway uses its own service account instead of an assumed role. Run a scenario or evaluate your own policy: the verdict names the result and its fix.",
   diagram: "The flow from the key to Bedrock under an assumed role, drawn from diagram-studio data. Drag the boxes, Simulate the arrows, Reset puts everything back.",
   stories: "Thirteen stories as data, told for an invented company. Each one opens the scenario it teaches. The talk track is the script behind them.",
@@ -131,7 +131,7 @@ export default function App() {
           </div>
         )}
         <p className={resetMsg ? "reset-note" : "sr-only"} role="status" aria-live="polite" data-testid="reset-note">{resetMsg}</p>
-        {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{PAGE_INTRO[page]}</p></div>}
+        {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{typeof PAGE_INTRO[page] === "function" ? PAGE_INTRO[page](story?.cast) : PAGE_INTRO[page]}</p></div>}
         {presenter && <PresenterSay say={say} heading={null} />}
         <div id={`panel-${page}`}>
           {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={`${page}-${lab.epoch}`} lab={lab} />}
