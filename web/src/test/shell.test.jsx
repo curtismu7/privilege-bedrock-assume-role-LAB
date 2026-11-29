@@ -29,8 +29,9 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
       await nav(user, p);
       expect(screen.queryByTestId("banner"), p).toBeNull();
       expect(document.querySelector("main > .banner"), p).toBeNull();
-      // The claim label that stays on every page once the modal is dismissed: an UNVERIFIED badge in the header and the Limits tab named UNVERIFIED in the nav.
-      expect(screen.getByTestId("claim-label"), p).toHaveTextContent("UNVERIFIED");
+      // Modal only: once it is dismissed the header carries just the mode badge (no UNVERIFIED badge); the Limits tab named UNVERIFIED in the nav is the lab's own and stays.
+      expect(screen.queryByTestId("claim-label"), p).toBeNull();
+      expect(screen.getByTestId("mode"), p).toHaveTextContent("Mock");
       expect(screen.getByRole("link", { name: "Limits (UNVERIFIED)" }), p).toBeInTheDocument();
     }
     expect(screen.queryByTestId("mode-modal")).toBeNull();
@@ -93,7 +94,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     await user.click(screen.getByTestId("mode-modal-ok"));
     await user.click(screen.getByTestId("presenter"));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
-    expect(screen.getByTestId("claim-label")).toHaveTextContent("UNVERIFIED"); // the persistent claim label survives presenter mode
+    expect(screen.queryByTestId("claim-label")).toBeNull(); // modal only: no persistent claim badge in presenter mode either
     expect(screen.getByTestId("presenter-say")).toHaveTextContent(/The claims taken from the 2026-11-21 release notes/);
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.getByTestId("presenter")).toHaveAttribute("aria-pressed", "false"));

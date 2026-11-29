@@ -23,8 +23,8 @@ export const PAGES = [
   { id: "limits", label: "Limits (UNVERIFIED)", View: LimitsPage },
 ];
 // The Real-or-mock modal (shared mode-modal) replaces the long simulation banner. This lab has no Real (the server says "not built yet" and answers 409),
-// so the mode is fixed at MOCK; the line keeps the claim label the old banner carried (release-notes claims are taken as written, the rest is UNVERIFIED),
-// and the header keeps an UNVERIFIED badge beside the mode badge so the label stays on every page after "Got it".
+// so the mode is fixed at MOCK; the line keeps the claim label the old banner carried (release-notes claims are taken as written, the rest is UNVERIFIED).
+// The modal is the only place that line appears (owner ruling 2026-11-29): no persistent badge stays in the header after "Got it". The "Limits (UNVERIFIED)" nav entry is the lab's own and stays.
 // `real` is deliberately a "not built" line: if a live mode is ever wired, the shared default REAL text ("runs against your real tenant") must never show for this lab.
 export const MODE_LINES = {
   mock: "Simulated: a mock gateway, IAM evaluator, Bedrock and Vertex AI and a lab clock; nothing leaves this machine, and Real is not built. The claims are taken from the 2026-11-21 release notes, not checked against the product; the rest is this lab's own model and UNVERIFIED.",
@@ -104,7 +104,6 @@ export default function App() {
           <span className="shell-logo" aria-hidden="true">PBA</span>
           <h1>{visible(story?.name || "Privilege Bedrock assume-role LAB")}</h1>
           {source && <span className="shell-badge" data-testid="mode" title="Mock: nothing leaves this machine">{source === "real" ? "Real" : "Mock"}</span>}
-          <span className="shell-badge shell-badge--live" data-testid="claim-label" title="Only the 2026-11-21 release-notes claims are sourced; everything else in this lab is its own model and UNVERIFIED (see the Limits page)">UNVERIFIED</span>
         </span>
         <nav className="shell-nav" aria-label="Lab sections">
           {PAGES.map((p) => <a key={p.id} href={`#${p.id}`} aria-current={page === p.id ? "page" : undefined} onClick={(e) => { e.preventDefault(); select(p.id); }}>{p.label}</a>)}
