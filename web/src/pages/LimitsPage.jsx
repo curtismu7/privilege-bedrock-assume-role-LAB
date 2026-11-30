@@ -1,7 +1,7 @@
 import { Card } from "../components/Bits.jsx";
 import { visible } from "../safeText";
 
-// What the release notes say versus what is this lab's model. The three lists come from the server (data.js, the same text the modal line and the UNVERIFIED badge are drawn from); nothing is written here.
+// What the release notes say versus what is this lab's model. The three lists come from the server (data.js, the same text the modal line is drawn from); nothing is written here.
 export default function LimitsPage({ lab }) {
   const { info, story } = lab;
   const warnings = story?.warnings || [];
