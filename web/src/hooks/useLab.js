@@ -5,7 +5,7 @@ const say = (r, what) => r.body?.message || `${what} failed (HTTP ${r.status})`;
 const DEFAULT_VERTICAL = "airlines"; // what the picker shows until the server has answered; it is never SENT before a load has succeeded
 
 /**
- * The lab's one data hook. It holds the info (source, realAvailable, the banner, the limits lists), the story and talk track for the picked vertical,
+ * The lab's one data hook. It holds the info (source, realAvailable, the claim text, the limits lists), the story and talk track for the picked vertical,
  * the last run (so a visitor can leave a page and come back to it) with the record the run left behind, and the form drafts (so a half-written policy
  * survives a trip to another page). `switchMode` is the rule 19 toggle: POST /api/mode with exactly { source }, then every piece of data is loaded
  * again. `epoch` goes up on a switch, a Reset or a new vertical so a page starts over.
