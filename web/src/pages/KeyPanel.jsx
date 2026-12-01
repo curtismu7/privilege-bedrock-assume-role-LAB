@@ -76,8 +76,8 @@ export default function KeyPanel({ lab, shapes, liveKey, onSaved }) {
         <label>Credential (a MOCK- placeholder; write-only)<input type="password" autoComplete="off" value={key.credential} maxLength={100} onChange={(e) => set({ credential: e.target.value })} data-testid="key-credential" /></label>
       )}
       {problems.length > 0 && <ul className="plain field-error" role="alert" data-testid="key-problems">{problems.map((t) => <li key={t}>{t}</li>)}</ul>}
-      <div className="seg">
-        <button type="button" className="primary" onClick={save} disabled={saving || problems.length > 0} data-testid="key-save">Save the key</button>
+      <div className="controls">
+        <button type="button" onClick={save} disabled={saving || problems.length > 0} data-testid="key-save">Save the key</button>
         {saved && <span className="muted" role="status" data-testid="key-saved">Saved. A new key has a fresh budget and no session; the lab clock and the audit log are kept.</span>}
       </div>
       {error && <p className="field-error" role="alert" data-testid="key-error">{visible(error)}</p>}

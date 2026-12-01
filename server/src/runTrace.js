@@ -1,4 +1,4 @@
-// The "What Privilege did" trace for one run (rule 25), built from the engine's results with the vendored gatewayTrace.js (mockTrace).
+// The AI Gateway trace for one run (rule 25), built from the engine's results with the vendored gatewayTrace.js (mockTrace).
 // For a call: step 1 is the app's call to the lab's mock gateway, whose decisions are the SIX HOPS (key, ai-guard, provider-auth, bedrock-invoke,
 // metering, audit), each pass, fail or skipped; then one step per call the gateway really made (the role service when it assumed the role, the mock
 // Bedrock when it invoked). The lab's gateway computed every decision, so every basis is `checked`.
@@ -44,14 +44,14 @@ export function callExchanges(c, { prompt, startStep = 1, label = null }) {
     ? { ok: true, code: c.code, servedBy: c.servedBy, answer: c.answer, tokensCharged: c.tokensCharged, note: 'Lab model: how the real response looks is UNVERIFIED.' }
     : { ok: false, code: c.code, title: v.title, fix: v.fix, note: 'Lab model: the real refusal wording and status are UNVERIFIED; this lab returns a normal result.' };
   const out = [{
-    step: startStep, title: `${label ? `${label}: ` : ''}App to gateway: ${c.ok ? `served (${c.code})` : `refused (${c.code})`}`, status: 200,
+    step: startStep, title: `${label ? `${label}: ` : ''}App to AI Gateway: ${c.ok ? `served (${c.code})` : `refused (${c.code})`}`, status: 200,
     trace: mockTrace({ url: GATEWAY_URL, authorization: `Bearer MOCK-${key.keyId} (a lab mock value, not a credential)`, rpc: { messages: [{ role: 'user', content: prompt }] }, status: 200, body, requestHeaders: { accept: null }, decisions }),
   }];
   let n = startStep + 1;
   if (assumed && auth.status !== 'skipped' && auth.sessionAction !== 'reused') {
     const ok = auth.status === 'done';
     out.push({
-      step: n++, title: `Gateway to the role service: ${ok ? 'role assumed' : `refused (${auth.result})`}`, status: ok ? 200 : 403,
+      step: n++, title: `AI Gateway to the role service: ${ok ? 'role assumed' : `refused (${auth.result})`}`, status: ok ? 200 : 403,
       trace: mockTrace({
         url: STS_URL, authorization: 'Gateway identity (a lab mock value, not a credential)', requestHeaders: { accept: null },
         rpc: { Action: 'AssumeRole', RoleArn: auth.roleArn, RoleSessionName: 'example-gateway-session', ExternalId: auth.externalIdSent ? 'sent by the key (value not shown)' : 'none sent' }, status: ok ? 200 : 403,
@@ -67,7 +67,7 @@ export function callExchanges(c, { prompt, startStep = 1, label = null }) {
     const ok = invoke.status === 'done';
     const status = ok ? invoke.httpStatus : invoke.httpStatus ?? 403;
     out.push({
-      step: n++, title: `Gateway to Bedrock: ${ok ? 'answered' : `refused (${invoke.result})`}`, status,
+      step: n++, title: `AI Gateway to Bedrock: ${ok ? 'answered' : `refused (${invoke.result})`}`, status,
       trace: mockTrace({
         url: bedrockUrl(region, model), authorization: assumed ? 'AWS4-HMAC-SHA256 (the role\'s short-lived lab mock session; not shown)' : 'AWS4-HMAC-SHA256 (the key\'s stored lab mock credential; not shown)', requestHeaders: { accept: null },
         rpc: { modelId: model, messages: [{ role: 'user', content: prompt }] }, status,
@@ -94,13 +94,13 @@ export function exchangesFor(items, { prompt }) {
     } else if (item.type === 'provider') {
       const p = item.primary;
       out.push({
-        step: out.length + 1, title: `Gateway to ${p.provider}: could not answer (HTTP ${p.status})`, status: p.status,
+        step: out.length + 1, title: `AI Gateway to ${p.provider}: could not answer (HTTP ${p.status})`, status: p.status,
         trace: mockTrace({ url: `https://${p.provider}.lab.example/v1/chat`, authorization: 'Bearer MOCK-provider-credential (a lab mock value, not a credential)', requestHeaders: { accept: null }, rpc: { model: p.model, messages: [{ role: 'user', content: prompt }] }, status: p.status, body: { error: p.error }, decisions: [{ id: 'reply', label: 'The provider could not answer', outcome: 'fail', evidence: `HTTP ${p.status} after ${p.latencyMs} ms (lab mock provider). The assumed-role key is tried next.` }] }),
       });
     } else if (item.type === 'vertex') {
       const e = item.evaluation;
       out.push({
-        step: out.length + 1, title: `Gateway to Vertex AI: ${e.ok ? 'allowed' : `refused (${e.code})`}`, status: e.ok ? 200 : 403,
+        step: out.length + 1, title: `AI Gateway to Vertex AI: ${e.ok ? 'allowed' : `refused (${e.code})`}`, status: e.ok ? 200 : 403,
         trace: mockTrace({
           url: 'https://vertex.lab.example/v1/endpoints/example:predict', authorization: 'The gateway\'s own service account (a lab mock value; no role is assumed)', requestHeaders: { accept: null },
           rpc: { instances: [{ content: prompt }] }, status: e.ok ? 200 : 403, body: e.ok ? { predictions: ['(lab mock answer)'] } : { error: e.code, note: 'Lab model: the real status and wording are UNVERIFIED.' },

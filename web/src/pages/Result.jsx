@@ -6,7 +6,7 @@ import GatewayTrace from "../gateway-trace/GatewayTrace.jsx";
 import RunObservability from "../run-observability/RunObservability.jsx";
 import { HOP_LABEL, HOP_STATE, clockText, ms } from "../fmt";
 
-const BASIS = "Simulated: the lab's own mock gateway computed every decision, so each is marked checked. The hosts are .example names and the credentials shown are lab mocks, never real ones. How the real product words its response is UNVERIFIED.";
+const BASIS = "Simulated: the lab's own mock AI Gateway computed every decision, so each is marked checked. The hosts are .example names and the credentials shown are lab mocks, never real ones. How the real product words its response is UNVERIFIED.";
 const HOP_WORD = { done: "done", failed: "FAILED", skipped: "not reached" };
 
 // The six hops of one call as a strip: each is done, failed or not reached, so a failure shows where the call stopped and what did not run.
@@ -120,7 +120,7 @@ export default function Result({ last, obs, source, page }) {
     return (
       <Card tone="neutral" kicker="Result" title="No run yet" testId="result-empty">
         <p>{page === "vertex" ? "Pick a Vertex scenario above or press Evaluate on your own policy." : "Pick a scenario above or press Call on your own key."} The verdict (the named result and its fix) appears here first, then the six hops of the call, the budget, the gateway trace and what the run left behind.</p>
-        <GatewayTrace exchanges={[]} source="mock" title="What the gateway did (simulated)" basisNote={BASIS} />
+        <GatewayTrace exchanges={[]} source="mock" title="What the AI Gateway did (simulated)" basisNote={BASIS} />
         <RunObservability record={null} source={source} streams={obs?.streams || []} />
       </Card>
     );
@@ -147,9 +147,9 @@ export default function Result({ last, obs, source, page }) {
           <p className="muted">Requests counted by Usage: {d.call.usage.requests}. A refused call is not charged.</p>
         </section>
       )}
-      <GatewayTrace exchanges={trace?.exchanges || []} source="mock" title="What the gateway did (simulated)" basisNote={BASIS} hot={["error", "ok", "code", "title", "fix", "Session"]} />
+      <GatewayTrace exchanges={trace?.exchanges || []} source="mock" title="What the AI Gateway did (simulated)" basisNote={BASIS} hot={["error", "ok", "code", "title", "fix", "Session"]} />
       <RunObservability record={obs?.record ?? null} source={source} streams={obs?.streams || []} title="What this run left behind" />
-      <p className="muted" data-testid="obs-note">In this lab: Agent is the calling app, Authorize holds the lab's mock IAM decisions (assume role, invoke permission, the Vertex binding), Privilege is the lab's model of the gateway (the guard, metering and the audit entry), Resource server is the mock Bedrock. Person and Agent gateway have nothing to log here and the panel says so. Times are when the lab computed them.</p>
+      <p className="muted" data-testid="obs-note">In this lab: Agent is the calling app, Authorize holds the lab's mock IAM decisions (assume role, invoke permission, the Vertex binding), Privilege is the lab's model of the AI Gateway (the guard, metering and the audit entry), Resource server is the mock Bedrock. Person and Agent gateway have nothing to log here and the panel says so. Times are when the lab computed them.</p>
       <details className="card card--neutral" data-testid="raw-result">
         <summary>The raw result</summary>
         <Json value={scenario ? { scenario, result: last.result } : last.result} label="The raw result" hot={HOT} />

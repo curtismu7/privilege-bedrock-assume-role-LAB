@@ -58,7 +58,7 @@ test('CI: build, tests and the UI-standard check, doctor with the content pack, 
   const ci = read('.github/workflows/ci.yml');
   for (const job of ['build:', 'test:', 'doctor:', 'forbidden-strings:', 'gitleaks:']) assert.match(ci, new RegExp(`^  ${job}`, 'm'), job);
   assert.match(ci, /run: npm run build/);
-  assert.match(ci, /run: bash scripts\/check-ui-standard\.sh/);
+  assert.match(ci, /run: (STANDALONE_UI_CANONICAL_URL=\S+\s+)?bash scripts\/check-ui-standard\.sh/);
   assert.match(ci, /validate-content-pack\.mjs/);
   assert.match(ci, /check-no-ai-attribution\.sh/);
   assert.match(ci, /node-version: 26/);

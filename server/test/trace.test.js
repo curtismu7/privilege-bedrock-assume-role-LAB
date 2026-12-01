@@ -22,7 +22,7 @@ test('every scenario produces traces that pass assertTrace, all mock, every deci
 test('a call is traced over the SIX HOPS, in order, each pass, fail or skipped, and the hop outcomes match the scenario\'s hand-written expectation', () => {
   for (const s of SCENARIOS.filter((x) => x.kind === 'call')) {
     const { ex, out } = exchangesOf(s);
-    const calls = ex.filter((e) => /^App to gateway/.test(e.title.replace(/^[^:]*: (?=App)/, '')));
+    const calls = ex.filter((e) => /^App to AI Gateway/.test(e.title.replace(/^[^:]*: (?=App)/, '')));
     assert.equal(calls.length, s.calls.length, s.id);
     calls.forEach((e, i) => {
       assert.deepEqual(e.trace.decisions.map((d) => d.id), [...HOP_IDS], s.id);
@@ -48,7 +48,7 @@ test('a stored-credential key makes no role-service call; the trace says its cre
   const s = SCENARIOS.find((x) => x.id === 'stored-vs-assumed-key-shape');
   const { ex } = exchangesOf(s);
   const text = JSON.stringify(ex);
-  assert.ok(ex.some((e) => /Stored-credential key: App to gateway/.test(e.title)));
+  assert.ok(ex.some((e) => /Stored-credential key: App to AI Gateway/.test(e.title)));
   assert.doesNotMatch(text, /MOCK-scenario-credential-0001/, 'the stored value never appears in a trace');
   assert.ok(!ex.filter((e) => /Stored-credential/.test(e.title)).length || ex.filter((e) => /role service/.test(e.title)).length === 1, 'only the assumed-role key called the role service');
 });
@@ -85,8 +85,13 @@ test('the role-service step says whether the key sent an external ID: sent (valu
 
 test('trace labels: runs with several calls say "Call n of m" (as the hop strip does); only the key-shape scenario names the key; the Vertex invalid-policy step does not say the policy was read', async () => {
   const titles = (id) => exchangesOf(SCENARIOS.find((s) => s.id === id)).ex.map((e) => e.title);
-  assert.deepEqual(titles('expired-session-refreshed').filter((t) => /App to gateway/.test(t)).map((t) => t.split(':')[0]), ['Call 1 of 2', 'Call 2 of 2']);
-  assert.ok(titles('stored-vs-assumed-key-shape').some((t) => /^Stored-credential key: App to gateway/.test(t)) && titles('stored-vs-assumed-key-shape').some((t) => /^Assumed-role key: App to gateway/.test(t)));
+  assert.deepEqual(titles('expired-session-refreshed').filter((t) => /App to AI Gateway/.test(t)).map((t) => t.split(':')[0]), ['Call 1 of 2', 'Call 2 of 2']);
+  assert.ok(titles('stored-vs-assumed-key-shape').some((t) => /^Stored-credential key: App to AI Gateway/.test(t)) && titles('stored-vs-assumed-key-shape').some((t) => /^Assumed-role key: App to AI Gateway/.test(t)));
+  for (const id of ['success', 'vertex-with-role', 'assumed-role-as-fallback-target']) {
+    const names = titles(id).join('\n');
+    assert.match(names, /AI Gateway/);
+    assert.doesNotMatch(names, /(?:^|: )(?:Agent |Privilege )?[Gg]ateway (?:to|check)/);
+  }
   assert.ok(!titles('assumed-role-as-fallback-target').some((t) => /^Call \d of/.test(t)), 'one call in that run: no "Call n of m"');
   assert.ok(!titles('success').some((t) => /^Call \d of/.test(t)));
   const lab = await startLab();

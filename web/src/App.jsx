@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import AboutDialog from "./about/AboutDialog.jsx";
-import ModeToggle from "./components/ModeToggle.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 import PresenterSay from "./components/PresenterSay.jsx";
 import useLab from "./hooks/useLab";
@@ -94,6 +93,10 @@ export default function App() {
 
   const { source, story, info } = lab;
   const View = PAGES.find((p) => p.id === page).View;
+  const tabLinks = PAGES.map((p) => {
+    const shortLabel = { stories: "Stories", limits: "Limits" }[p.id];
+    return <a key={p.id} href={`#${p.id}`} title={shortLabel ? p.label : undefined} aria-label={shortLabel ? p.label : undefined} aria-current={page === p.id ? "page" : undefined} onClick={(e) => { e.preventDefault(); select(p.id); }}><span className={shortLabel ? "nav-label__full" : undefined}>{p.label}</span>{shortLabel && <span className="nav-label__short" aria-hidden="true">{shortLabel}</span>}</a>;
+  });
   const sc = lab.last?.scenario && lab.last.page === page ? story?.stories.find((s) => s.scenario === lab.last.scenario.id) : null;
   const say = !story ? [] : page === "vertex" ? story.talkTrack.filter((x) => x.id === (sc ? sc.id : "S11")) : page === "assumed-role" ? story.talkTrack.filter((x) => x.id === (sc ? sc.id : "before-you-start")) : story.talkTrack.filter((x) => (PRESENTER_TALK[page] || []).includes(x.id));
 
@@ -102,13 +105,14 @@ export default function App() {
       <header className="shell-bar">
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">PBA</span>
-          <h1>{visible(story?.name || "Privilege Bedrock assume-role LAB")}</h1>
-          {source && <span className="shell-badge" data-testid="mode" title="Mock: nothing leaves this machine">{source === "real" ? "Real" : "Mock"}</span>}
+          <h1 className="shell-brand__full-name">{visible(story?.name || "Privilege Bedrock assume-role LAB")}</h1>
+          <span className="shell-brand__compact-name" aria-hidden="true">| Assumed role</span>
+          {source && <span className="mode-chip" data-mode={source} data-testid="mode-badge" title={source === "real" ? "Real" : "Mock: nothing leaves this machine"}>{source === "real" ? "Real" : "Mock"}</span>}
         </span>
-        <nav className="shell-nav" aria-label="Lab sections">
-          {PAGES.map((p) => <a key={p.id} href={`#${p.id}`} aria-current={page === p.id ? "page" : undefined} onClick={(e) => { e.preventDefault(); select(p.id); }}>{p.label}</a>)}
-        </nav>
+        <nav className="shell-nav shell-bar__nav" aria-label="Lab sections">{tabLinks}</nav>
         <TopMenu
+          // The shared TopMenu owns the Mock | Real control; this lab's Real remains unavailable.
+          mode={{ value: source || "mock", onChange: (s) => { if (s !== source) clearScenarioHash(); return lab.switchMode(s); }, realAvailable: info?.realAvailable !== false, realHint: info?.realReason }}
           vertical={{ value: lab.vertical, onChange: (v) => { clearScenarioHash(); lab.setVertical(v); }, options: story ? story.verticals.map((v) => v.id) : [lab.vertical] }}
           theme={{ value: theme, onChange: pickTheme }}
           fontSize={{ value: fontStep, onChange: setFontStep }}
@@ -118,8 +122,16 @@ export default function App() {
           version={info?.version ? `v${info.version}` : null}
           onVersion={() => setAboutOpen((v) => !v)}
           onReset={reset}
-          extra={<ModeToggle source={source || "mock"} info={info} onSwitch={(s) => { if (s !== source) clearScenarioHash(); return lab.switchMode(s); }} />}
-        />
+        >
+          <div className="sheet__nav" aria-label="Menu sections">
+            {tabLinks}
+            <label className="sheet__vertical">Vertical
+              <select aria-label="Vertical menu" data-testid="sheet-vertical-select" value={lab.vertical} onChange={(e) => { clearScenarioHash(); lab.setVertical(e.target.value); }}>
+                {(story ? story.verticals.map((v) => v.id) : [lab.vertical]).map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </label>
+          </div>
+        </TopMenu>
       </header>
       <main className="page">
         {forgotten && (

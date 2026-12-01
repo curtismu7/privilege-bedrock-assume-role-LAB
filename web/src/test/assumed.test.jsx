@@ -81,7 +81,7 @@ describe("Assumed role page: hop strip labels", () => {
     expect(titles()).toEqual(["Stored-credential key", "Assumed-role key"]);
     await screen.findByTestId("ro-table");
     const trace = screen.getByTestId("gateway-trace").textContent;
-    expect(trace).toMatch(/Stored-credential key: App to gateway/); expect(trace).toMatch(/Assumed-role key: App to gateway/);
+    expect(trace).toMatch(/Stored-credential key: App to AI Gateway/); expect(trace).toMatch(/Assumed-role key: App to AI Gateway/);
     await user.click(screen.getByTestId("scenario-expired-session-refreshed"));
     await waitFor(() => expect(titles()).toEqual(["Call 1 of 2", "Call 2 of 2"]));
     await user.click(screen.getByTestId("scenario-success"));
@@ -90,6 +90,17 @@ describe("Assumed role page: hop strip labels", () => {
 });
 
 describe("Assumed role page: the key", () => {
+  it("keeps the JSON view selector and key mode as segmented controls; Save is an ordinary action and Call now is the only primary", async () => {
+    await h.mount();
+    await screen.findByTestId("key-stored");
+    expect(within(screen.getByTestId("key-stored-json-box")).getByRole("button", { name: "JSON" }).closest(".jsonbox__toggle")).toBeTruthy();
+    expect(within(screen.getByRole("group", { name: "Key mode" })).getByRole("button", { name: "Assumed role" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("key-save").closest(".controls")).toBeTruthy();
+    expect(screen.getByTestId("evaluate").closest(".controls")).toBeTruthy();
+    expect(document.querySelectorAll("button.primary")).toHaveLength(1);
+    expect(screen.getByTestId("call")).toHaveClass("primary");
+  });
+
   it("shows the stored key and the assumed-role key side by side: a masked credential entry on one, no credential entry on the other", async () => {
     await h.mount();
     const stored = await screen.findByTestId("key-stored");
@@ -192,9 +203,9 @@ describe("Assumed role page: policies and Evaluate", () => {
   it("drafts survive a trip to another page, and Restore puts the defaults back", async () => {
     const user = await h.mount();
     type(await screen.findByTestId("trust-text"), '{"Version":"2012-10-17","Statement":[]}');
-    await user.click(screen.getByRole("link", { name: "Limits (UNVERIFIED)" }));
+    await user.click(within(document.querySelector(".shell-nav")).getByRole("link", { name: "Limits (UNVERIFIED)" }));
     await screen.findByTestId("limits-sourced");
-    await user.click(screen.getByRole("link", { name: "Assumed role" }));
+    await user.click(within(document.querySelector(".shell-nav")).getByRole("link", { name: "Assumed role" }));
     expect((await screen.findByTestId("trust-text")).value).toBe('{"Version":"2012-10-17","Statement":[]}');
     await user.click(screen.getByTestId("policy-defaults"));
     expect(screen.getByTestId("trust-text").value).toMatch(/AllowGatewayToAssume/);
