@@ -43,6 +43,50 @@ test('ZERO outbound attempts while every scenario runs and the whole HTTP API is
   } finally { await lab.close(); g.restore(); }
 });
 
+test('Real permission is bounded to one host and switches off; every other route stays blocked', async () => {
+  const g = installNetguard();
+  try {
+    const permit = g.createRealPermission('gateway.example.invalid');
+    permit(true); permit(true); permit(false);
+    await assert.rejects(dns.promises.lookup('elsewhere.invalid'), /network blocked/);
+    assert.deepEqual(g.attempts, ['dns:elsewhere.invalid']);
+    const secondHost = g.createRealPermission('endpoint.example.invalid', 8443);
+    const secondCall = g.createRealPermission('endpoint.example.invalid');
+    secondHost(true);
+    secondCall(true);
+    secondHost(false);
+    permit(false);
+    await assert.rejects(dns.promises.lookup('gateway.example.invalid'), /network blocked/);
+    assert.deepEqual(g.attempts, ['dns:elsewhere.invalid', 'dns:gateway.example.invalid']);
+    secondCall(false);
+    await assert.rejects(dns.promises.lookup('endpoint.example.invalid'), /network blocked/);
+    assert.deepEqual(g.attempts, ['dns:elsewhere.invalid', 'dns:gateway.example.invalid', 'dns:endpoint.example.invalid']);
+    await netguardSelfTest();
+  } finally { g.restore(); }
+});
+
+test('releasing one named host does not revoke a different in-flight Real permission', () => {
+  const original = net.Socket.prototype.connect;
+  const connected = [];
+  // Intercept the saved original connect, not the guard: a permitted name must be proved without DNS or a real outbound socket.
+  net.Socket.prototype.connect = function fakeConnect(...args) { connected.push(args); return this; };
+  const g = installNetguard();
+  try {
+    const first = g.createRealPermission('first.example.invalid');
+    const second = g.createRealPermission('second.example.invalid', 8443);
+    first(true);
+    second(true);
+    first(false);
+    const socket = new net.Socket();
+    assert.equal(socket.connect(8443, 'second.example.invalid'), socket);
+    assert.equal(connected.length, 1);
+    assert.throws(() => new net.Socket().connect(443, 'first.example.invalid'), /network blocked/);
+    second(false);
+    assert.throws(() => new net.Socket().connect(443, 'second.example.invalid'), /network blocked/);
+    assert.equal(connected.length, 1, 'blocked attempts never reached the real connector');
+  } finally { g.restore(); net.Socket.prototype.connect = original; }
+});
+
 test('a literal IP is allowed through the guarded lookup (an opted-in bind address needs no name server) but never connected to; names are still blocked', async () => {
   const g = installNetguard();
   try {

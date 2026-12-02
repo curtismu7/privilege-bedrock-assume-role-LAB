@@ -123,13 +123,19 @@ export function mockLayers(events, items = []) {
 // run: { id, startedAt (ISO), endedAt (ISO), events, items }.
 export async function buildRunRecord(run, { clock = Date.now } = {}) {
   if (!run) return null;
+  if (run.kind === 'real') {
+    const c = run.items.find((i) => i.type === 'call')?.call;
+    if (!c) return null;
+    const layers = LAYERS.map((layer) => ({ layer, products: [], reason: layer === 'resource' && c.httpStatus === null ? `No gateway HTTP response was received (${c.code}); the measured attempt is not evidence of an observed model reply.` : 'This layer is not logged by the lab. No product log was read; no internal IAM or audit activity is inferred.', responses: layer === 'resource' && c.httpStatus !== null ? [{ at: run.endedAt, product: 'Configured Privilege route', eventType: 'response', outcome: c.ok ? 'allowed' : 'refused', layer, step: 'provider-reply', message: c.ok ? `The configured gateway returned HTTP ${c.httpStatus}.` : `The configured gateway returned HTTP ${c.httpStatus} (${c.code}); no model answer was served.`, detail: { status: c.httpStatus, code: c.code } }] : undefined }));
+    return createRunObservability({ clock }).collectRun({ runId: run.id, startedAt: run.startedAt, endedAt: run.endedAt, source: 'real', layers });
+  }
   return createRunObservability({ clock }).collectRun({ runId: run.id, startedAt: run.startedAt, endedAt: run.endedAt, source: 'mock', layers: mockLayers(run.events, run.items ?? []) });
 }
 
 // Where a run leaves logs and where they could stream (rule 27: the README says the same). The lab reads no log and claims no product logged anything.
 export const STREAMS = Object.freeze([
   { product: 'This lab (stdout)', lives: 'one line per decision on the lab\'s standard output (docker logs)', streams: 'a collector could ship it to a log index; this lab does not' },
-  { product: 'The AI Gateway in PingOne Privilege', lives: 'not read by this lab (no Real mode yet)', streams: 'the Privilege SIEM export; whether the product logs an assumed-role call is UNVERIFIED' },
+  { product: 'The AI Gateway in PingOne Privilege', lives: 'not read by this lab; only the HTTP response is observed in Real', streams: 'the Privilege SIEM export; whether the product logs an assumed-role call is UNVERIFIED' },
 ]);
 
 export const durationMs = (items) => items.reduce((n, i) => n + (i.type === 'call' ? i.call.clock.endedAt - i.call.clock.startedAt : i.type === 'provider' ? i.primary.latencyMs || 0 : 0), 0);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { act } from "react";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { BANNER } from "../../../server/src/data.js";
 import { validateConfig } from "../../../server/src/customer.js";
@@ -21,7 +22,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     expect(modal).toHaveTextContent(/nothing leaves this machine/);
     expect(modal).toHaveTextContent(/taken from the 2026-11-21 release notes, not checked against the product/);
     expect(modal).toHaveTextContent(/UNVERIFIED/);
-    expect(modal).toHaveTextContent(/Real is not built/);
+    expect(modal).toHaveTextContent(/nothing leaves this machine/);
     expect(MODE_LINES.mock).toMatch(/UNVERIFIED/);
     await user.click(screen.getByTestId("mode-modal-ok"));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
@@ -46,8 +47,9 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
-  it("the shared default REAL text can never show: MODE_LINES.real says Real is not built", () => {
-    expect(MODE_LINES.real).toMatch(/Real is not built/);
+  it("the shared default REAL text can never show: Real states the configured route and its evidence limits", () => {
+    expect(MODE_LINES.real).toMatch(/configured Privilege Bedrock Runtime route/);
+    expect(MODE_LINES.real).toMatch(/IAM scenarios and evaluators remain Mock/);
     expect(MODE_LINES.real).not.toMatch(/your real tenant/);
   });
 
@@ -95,7 +97,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     expect(real).toHaveAttribute("aria-disabled", "true");
     const info = await h.lab.json("/api/info");
     expect(real).toHaveAttribute("title", info.realReason);
-    expect(info.realReason).toMatch(/not built yet/);
+    expect(info.realReason).toMatch(/existing Privilege Bedrock Runtime LLM route/);
   });
 
   it("the server's 409 for Real is shown as the server worded it (a stale page that still asks)", async () => {
@@ -103,7 +105,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     const real = screen.getByTestId("mode-real");
     expect(real).not.toBeDisabled();
     await user.click(real);
-    await waitFor(() => expect(screen.getByTestId("mode-error-banner")).toHaveTextContent(/not built yet/));
+    await waitFor(() => expect(screen.getByTestId("mode-error-banner")).toHaveTextContent(/set PRIVILEGE_LLM_URL/));
     expect(text("mode-badge")).toBe("Mock");
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock"); // a refused Real never turns the modal to REAL
     expect(h.lab.calls.filter((c) => c.path === "/api/mode" && c.method === "POST").map((c) => c.body)).toEqual([{ source: "real" }]);
@@ -113,7 +115,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     await h.mount({ overrides: { "/api/info": () => jsonResponse(502, { error: "bad_gateway", message: "The lab server did not answer." }) } }).catch(() => {});
     expect(await screen.findByTestId("load-error")).toHaveTextContent(/Could not load the lab/);
     expect(screen.getByTestId("retry")).toBeInTheDocument();
-    expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock"); // never blank, and never claiming more than it knows
+    expect(screen.queryByTestId("mode-modal")).toBeNull(); // no mode is known while info is unavailable: do not claim Mock prematurely // never blank, and never claiming more than it knows
     expect(screen.queryByTestId("banner")).toBeNull();
   });
 
@@ -268,6 +270,41 @@ describe("a run in flight, a mode press that changes nothing, a deliberate hash 
     await screen.findByTestId("result-empty");
   });
 
+  it("a stale scenario cannot release a newer Call's controls or overwrite a following scenario", async () => {
+    let finishOldScenario;
+    let finishCall;
+    const user = await h.mount({ overrides: {
+      "/api/scenario/success": (_i, _u, go) => new Promise((resolve) => {
+        let done = false;
+        finishOldScenario = async () => { if (done) return; done = true; resolve(await go()); };
+      }),
+      "/api/call": (_i, _u, go) => new Promise((resolve) => {
+        let done = false;
+        finishCall = async () => { if (done) return; done = true; resolve(await go()); };
+      }),
+    } });
+    await user.click(await screen.findByTestId("scenario-success"));
+    await waitFor(() => { if (!finishOldScenario) throw new Error("Old scenario has not started"); });
+    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
+    await waitFor(() => expect(screen.getByTestId("call")).toBeEnabled());
+    await user.click(screen.getByTestId("call"));
+    await waitFor(() => { if (!finishCall) throw new Error("Newer Call has not started"); });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByTestId("scenario-wrong-trust-principal")).toBeDisabled();
+    await finishOldScenario();
+    await waitFor(() => expect(h.lab.calls.some((c) => c.path === "/api/scenario/success")).toBe(true));
+    expect(screen.getByTestId("scenario-wrong-trust-principal")).toBeDisabled();
+    await finishCall();
+    await waitFor(() => expect(h.lab.calls.filter((c) => c.path === "/api/call")).toHaveLength(1)); // the delayed Call completed on the server
+    await waitFor(() => expect(screen.getByTestId("scenario-wrong-trust-principal")).toBeEnabled());
+    await user.click(screen.getByTestId("scenario-wrong-trust-principal"));
+    await waitFor(() => expect(text("verdict-code")).toBe("trust_principal_mismatch"));
+    await waitFor(() => expect(h.lab.calls.filter((c) => c.path === "/api/run-observability")).toHaveLength(2)); // both responses consumed; any stale busy release has happened
+    await waitFor(() => expect(screen.getByTestId("call")).toBeEnabled());
+    expect(text("verdict-code")).toBe("trust_principal_mismatch");
+    expect(screen.getByTestId("call")).toBeEnabled();
+  });
+
   it("Reset while a run is in flight says so and does nothing (the shared menu cannot disable its button); afterwards it works", async () => {
     const user = await h.mount({ overrides: { "/api/scenario/success": slow(400) } });
     await user.click(await screen.findByTestId("scenario-success"));
@@ -278,6 +315,54 @@ describe("a run in flight, a mode press that changes nothing, a deliberate hash 
     await user.click(screen.getByTestId("reset"));
     await screen.findByTestId("result-empty");
     expect(h.lab.calls.some((c) => c.path === "/api/reset")).toBe(true);
+  });
+
+  it("a refused mode switch releases an abandoned Call after that Call finishes", async () => {
+    let finishCall;
+    let holdCall = true;
+    const user = await h.mount({ overrides: {
+      "/api/info": async (_i, _u, go) => { const r = await go(); return jsonResponse(200, { ...(await r.json()), realAvailable: true }); },
+      "/api/call": (_i, _u, go) => {
+        if (!holdCall) return go();
+        return new Promise((resolve) => {
+          let done = false;
+          finishCall = async () => { if (done) return; done = true; holdCall = false; resolve(await go()); };
+        });
+      },
+    } });
+    await user.click(await screen.findByTestId("call"));
+    await waitFor(() => { if (!finishCall) throw new Error("Call has not started"); });
+    await user.click(screen.getByTestId("mode-real"));
+    await waitFor(() => expect(screen.getByTestId("mode-error-banner")).toHaveTextContent(/set PRIVILEGE_LLM_URL/));
+    await act(async () => finishCall());
+    await screen.findByTestId("call");
+    expect(screen.getByTestId("call")).toBeEnabled();
+    expect(text("mode-badge")).toBe("Mock");
+    expect(screen.queryByTestId("verdict")).toBeNull();
+    await user.click(screen.getByTestId("call"));
+    await waitFor(() => expect(text("verdict-code")).toBe("success"));
+  });
+
+  it("a delayed mode switch cannot restore the old vertical after a newer selection", async () => {
+    let finishMode;
+    let financeLoaded = false;
+    const user = await h.mount({ real: {}, overrides: {
+      "/api/story": async (_i, u, go) => { const r = await go(); if (u.searchParams.get("vertical") === "finance") financeLoaded = true; return r; },
+      "/api/mode": (_i, _u, go) => new Promise((resolve) => {
+        let done = false;
+        finishMode = async () => { if (done) return; done = true; resolve(await go()); };
+      }),
+    } });
+    await user.click(screen.getByTestId("mode-mock"));
+    await waitFor(() => { if (!finishMode) throw new Error("Mode switch has not started"); });
+    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
+    await waitFor(() => expect(financeLoaded).toBe(true));
+    await act(async () => finishMode());
+    await waitFor(() => expect(text("mode-badge")).toBe("Mock"));
+    expect(screen.getByTestId("vertical-select")).toHaveValue("finance");
+    expect(text("head-intro")).toContain("Fabrikam Bank");
+    expect(text("head-intro")).not.toContain("AirGuard Airlines");
+    expect(h.lab.calls.filter((c) => c.path === "/api/story").at(-1).search).toContain("vertical=finance");
   });
 
   it("a mode switch clears the scenario from the address too", async () => {

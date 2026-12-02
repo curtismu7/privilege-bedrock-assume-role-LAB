@@ -1,6 +1,6 @@
 // One Express app. /api = health, info, mode, state, call, evaluate, scenarios, scenario, reset.
 // One in-memory lab per process: a key, the AWS side's policies, a lab clock and an audit log. Scenarios and /api/evaluate never touch it.
-// Mock only: there is no Real mode yet, so the toggle's Real side answers 409 with a plain reason (rule 19).
+// Mock remains the default and offline path. Real is an explicitly configured call to the existing Privilege LLM route.
 // A refused call is a normal result ({ok:false, code}) with HTTP 200: the product's real refusal status is UNVERIFIED, so none is imitated.
 import express from 'express';
 import fs from 'node:fs';
@@ -18,7 +18,7 @@ import { evaluateVertex } from './vertexEvaluator.js';
 import { SCENARIOS, runScenarioDetailed, scenarioById } from './scenarios.js';
 import { LIMITS, onlyKeys, validateAdvance, validateAws, validatePrompt, validateProviderState } from './validate.js';
 import {
-  BANNER, DEFAULT_AWS, DEFAULT_PROMPT, DEFAULT_REGION, GATEWAY_PRINCIPAL, IAM_SNIPPETS, LAB_MODEL, LARGE_MODEL, GUARD_BLOCK_MARKER, LAB_ID, LAB_NAME, MODEL_CATALOG, NOT_CLAIMED, REAL_UNAVAILABLE,
+  BANNER, DEFAULT_AWS, DEFAULT_PROMPT, DEFAULT_REGION, GATEWAY_PRINCIPAL, IAM_SNIPPETS, LAB_MODEL, LARGE_MODEL, GUARD_BLOCK_MARKER, LAB_ID, LAB_NAME, MODEL_CATALOG, NOT_CLAIMED,
   SOURCED, UNVERIFIED, VERTEX_SERVICE_ACCOUNT,
 } from './data.js';
 import { InputError, refuse } from './errors.js';
@@ -28,10 +28,11 @@ import { castForVertical, loadCustomerConfig, publicConfig } from './customer.js
 import { buildStories } from './stories.js';
 import { TALK_SECTIONS, buildTalkTrack } from './talkTrack.js';
 import { DIAGRAM_NAMES, buildDiagram, hasDiagram } from './diagramData.js';
-import { MAX_RUNS, STREAMS, buildRunRecord, decisionLine, durationMs, eventsFor, itemsFor } from './runObs.js';
+import { MAX_RUNS, SERVICE, STREAMS, buildRunRecord, decisionLine, durationMs, eventsFor, itemsFor } from './runObs.js';
 import { exchangesFor } from './runTrace.js';
 import { RunObsError } from './runObservability.js';
 import pkg from '../package.json' with { type: 'json' };
+import { createReal, loadRealConfig, REAL_HOWTO } from './real.js';
 
 export const ROUTES = {
   '/api/info': ['GET'],
@@ -58,16 +59,21 @@ const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../w
 const sayLine = (line) => process.stdout.write(`${line}\n`);
 
 // One workspace's state (rule 13). `lastRun` is the run the observability panel shows (a live call or a scenario run); `log` is a short summary list.
-function createLabState() {
+function createLabState(defaultSource) {
   let seq = 0;
-  return { lab: createLab(), nextRunId: () => `run-${++seq}`, lastRun: null, log: [] };
+  let epoch = 0;
+  return { lab: createLab(), source: defaultSource, epoch: () => epoch, nextEpoch: () => ++epoch, currentCall: null, nextRunId: () => `run-${++seq}`, lastRun: null, log: [] };
 }
 
 export function createApp({
   health = createHealth({ demoId: LAB_ID, demoName: LAB_NAME, version: pkg.version, runChecks, allPassed }),
-  env = process.env, customer = loadCustomerConfig({ env }), log = sayLine, now = Date.now, distDir = DIST,
+  env = process.env, customer = loadCustomerConfig({ env }), log = sayLine, now = Date.now, distDir = DIST, realConfig = loadRealConfig(env), real: suppliedReal, netguard = null,
 } = {}) {
-  const workspaces = createWorkspaces({ build: () => createLabState() });
+  const real = suppliedReal !== undefined ? suppliedReal : (realConfig.configured ? createReal(realConfig, { allowRemote: realConfig.remote ? netguard?.createRealPermission(new URL(realConfig.url).hostname, Number(new URL(realConfig.url).port || 443)) : null }) : null);
+  const realAvailable = Boolean(real);
+  const workspaces = createWorkspaces({ build: () => createLabState(realAvailable ? 'real' : 'mock') });
+  const realReason = realAvailable ? 'Calls use the configured Privilege route. IAM decisions and scenarios remain the separate Mock model.' : (realConfig.reason || REAL_HOWTO);
+  const sourceOf = (req) => workspaces.peek(workspaceFrom(req))?.source || (realAvailable ? 'real' : 'mock');
   const app = express();
   app.disable('x-powered-by');
   app.use(hostCheck);
@@ -101,37 +107,48 @@ export function createApp({
   };
 
   // Every run, live or scenario, leaves the same things behind: one stdout line per decision, the last-run record for the panel and a log line.
-  function recordRun(ws, { kind, scenarioId = null, prompt, items, ok, code }) {
-    const runId = ws.nextRunId();
-    const baseMs = now();
-    const events = eventsFor(items, { baseMs });
+  function recordRun(ws, { kind, scenarioId = null, prompt, items, ok, code, runId = ws.nextRunId() }) {
+    const realRun = items.some((i) => i.type === 'call' && i.call.source === 'real');
+    const realCall = realRun ? items.find((i) => i.type === 'call' && i.call.source === 'real')?.call : null;
+    const baseMs = realCall?.clock.startedAt ?? now();
+    const events = realRun ? [] : eventsFor(items, { baseMs });
     for (const e of events) log(decisionLine(e, runId));
-    ws.lastRun = { id: runId, startedAt: new Date(baseMs).toISOString(), endedAt: new Date(baseMs + durationMs(items)).toISOString(), events, items, kind, scenarioId };
+    if (realRun) log(`${new Date(baseMs).toISOString()} ${SERVICE} decision step=gateway-http actor=app result=${ok ? 'passed' : 'stopped'} run=${runId}`);
+    ws.lastRun = { id: runId, startedAt: new Date(baseMs).toISOString(), endedAt: new Date(realCall?.clock.endedAt ?? (baseMs + durationMs(items))).toISOString(), events, items, kind: realRun ? 'real' : kind, scenarioId };
     ws.log = [{ runId, at: ws.lastRun.startedAt, kind, scenarioId, ok, code }, ...ws.log].slice(0, MAX_RUNS);
-    return { runId, trace: { exchanges: exchangesFor(items, { prompt }) } };
+    return { runId, trace: { exchanges: realRun ? [] : exchangesFor(items, { prompt }) } };
   }
 
   api.get('/info', (req, res) => res.json({
-    lab: LAB_NAME, id: LAB_ID, version: pkg.version, tier: 'Demo', source: 'mock', realAvailable: false, realReason: REAL_UNAVAILABLE,
+    lab: LAB_NAME, id: LAB_ID, version: pkg.version, tier: 'Demo', source: sourceOf(req), realAvailable, realReason,
     banner: BANNER, sourced: SOURCED, labModel: LAB_MODEL, unverified: UNVERIFIED, notClaimed: NOT_CLAIMED, workspace: workspaceFrom(req), name: customer.config.name,
     snippets: IAM_SNIPPETS, defaultKey: DEFAULT_KEY_SPEC(), defaultAws: DEFAULT_AWS(), defaultPrompt: DEFAULT_PROMPT, guardMarker: GUARD_BLOCK_MARKER, limits: LIMITS,
     keyModes: KEY_MODES, providerStates: PROVIDER_STATES, modelCatalog: MODEL_CATALOG,
     placeholders: { gatewayPrincipal: GATEWAY_PRINCIPAL, vertexServiceAccount: VERTEX_SERVICE_ACCOUNT },
   }));
 
-  api.get('/mode', (_req, res) => res.json({ source: 'mock', realAvailable: false, realReason: REAL_UNAVAILABLE }));
+  api.get('/mode', (req, res) => res.json({ source: sourceOf(req), realAvailable, realReason }));
   api.post('/mode', (req, res) => {
     onlyKeys(req.body, ['source'], 'the mode request');
-    if (req.body.source === 'mock') return res.json({ source: 'mock' });
-    if (req.body.source === 'real') return res.status(409).json({ error: 'real_unavailable', message: REAL_UNAVAILABLE, source: 'mock' });
+    const ws = wsOf(req, res);
+    if (req.body.source === 'mock' || (req.body.source === 'real' && realAvailable)) {
+      ws.source = req.body.source;
+      ws.nextEpoch(); // a completion from the mode the visitor left cannot replace this workspace's newer evidence
+      return res.json({ source: ws.source });
+    }
+    if (req.body.source === 'real') return res.status(409).json({ error: 'real_unavailable', message: realReason, source: ws.source });
     throw refuse('bad_source', 'source must be "mock" or "real"');
   });
 
-  api.get('/state', (req, res) => res.json(wsOf(req, res).lab.view()));
+  api.get('/state', (req, res) => {
+    const ws = wsOf(req, res);
+    res.json(ws.source === 'real' ? real.view() : ws.lab.view());
+  });
 
   // Replace the live key (a fresh ledger and no session; the clock and the audit log are kept). The credential of a stored key is write-only: it is
   // never in the answer. createKeyObject throws a 4xx before anything changes.
   api.put('/key', (req, res) => {
+    if (sourceOf(req) === 'real') throw refuse('real_key_not_browser_configurable', 'Real uses the existing server-side Privilege key and assumed-role connection; switch to Mock to compare key shapes', 409);
     createKeyObject(req.body, createClock(0)); // validate FIRST (a 4xx here creates and evicts no workspace)
     const { lab } = wsOf(req, res);
     lab.setKey(req.body);
@@ -149,26 +166,48 @@ export function createApp({
 
   // A call through the live key. Optional `key` replaces the key (fresh ledger and no session), `aws` replaces the named policies,
   // `advanceMs` moves the lab clock forward first. Everything is validated before anything changes.
-  api.post('/call', (req, res) => {
-    onlyKeys(req.body, ['prompt', 'advanceMs', 'key', 'aws', 'providerState'], 'the call request');
-    const { prompt, key, aws } = req.body;
-    validatePrompt(prompt);
-    const advanceMs = validateAdvance(req.body.advanceMs);
-    const providerState = validateProviderState(req.body.providerState);
-    if (aws !== undefined) validateAws(aws);
-    if (key !== undefined) createKeyObject(key, createClock(0)); // everything is validated BEFORE the workspace is touched: a refused request creates and evicts nothing
-    const ws = wsOf(req, res);
-    const { lab } = ws;
-    if (key !== undefined) lab.setKey(key);
-    if (aws !== undefined) lab.setAws({ ...lab.aws(), ...aws });
-    if (advanceMs) lab.advance(advanceMs);
-    const result = lab.call(prompt, { providerState });
-    const items = itemsFor('call', { calls: [result] });
-    res.json({ ...result, verdict: verdictFor(result.code), state: lab.view(), ...recordRun(ws, { kind: 'live', prompt, items, ok: result.ok, code: result.code }) });
+  api.post('/call', async (req, res, next) => {
+    try {
+      const source = sourceOf(req);
+      const allowedFields = source === 'real' ? ['prompt'] : ['prompt', 'advanceMs', 'key', 'aws', 'providerState'];
+      onlyKeys(req.body, allowedFields, 'the call request');
+      const { prompt, key, aws } = req.body;
+      validatePrompt(prompt);
+      if (source === 'real') {
+        const ws = wsOf(req, res);
+        const id = workspaceFrom(req);
+        const started = ws.epoch();
+        const callToken = Symbol('Real call');
+        const runId = ws.nextRunId();
+        ws.currentCall = callToken; // reserve order at call START: the newest call owns the run, whichever completion arrives last
+        const result = await real.call(prompt);
+        const current = workspaces.peek(id) === ws && started === ws.epoch() && ws.source === 'real' && ws.currentCall === callToken;
+        if (current) {
+          const items = itemsFor('call', { calls: [result] });
+          recordRun(ws, { kind: 'live', prompt, items, ok: result.ok, code: result.code, runId });
+        }
+        res.json({ ...result, state: real.view(), runId: current ? runId : null, trace: { exchanges: [] } });
+        return;
+      }
+      const advanceMs = validateAdvance(req.body.advanceMs);
+      const providerState = validateProviderState(req.body.providerState);
+      if (aws !== undefined) validateAws(aws);
+      if (key !== undefined) createKeyObject(key, createClock(0)); // everything is validated BEFORE the workspace is touched: a refused request creates and evicts nothing
+      const ws = wsOf(req, res);
+      ws.currentCall = null; // a synchronous Mock/scenario run is newer than any Real completion still awaiting its gateway
+      const { lab } = ws;
+      if (key !== undefined) lab.setKey(key);
+      if (aws !== undefined) lab.setAws({ ...lab.aws(), ...aws });
+      if (advanceMs) lab.advance(advanceMs);
+      const result = lab.call(prompt, { providerState });
+      const items = itemsFor('call', { calls: [result] });
+      res.json({ ...result, source: 'mock', verdict: verdictFor(result.code), state: lab.view(), ...recordRun(ws, { kind: 'live', prompt, items, ok: result.ok, code: result.code }) });
+    } catch (e) { next(e); }
   });
 
   // The pure evaluators over what the caller sends. Never touches the live lab. A bad policy is a named 200 result; a bad field is a 400.
   api.post('/evaluate', (req, res) => {
+    if (sourceOf(req) === 'real') throw refuse('mock_only_in_real', 'The example-policy evaluator is Mock-only; switch to Mock to use it', 409);
     const target = req.body?.target ?? 'bedrock';
     if (target !== 'bedrock' && target !== 'vertex') throw refuse('bad_target', 'target must be "bedrock" or "vertex"');
     onlyKeys(req.body, target === 'vertex' ? VERTEX_FIELDS : BEDROCK_FIELDS, 'the evaluate request');
@@ -190,9 +229,11 @@ export function createApp({
 
   api.get('/scenarios', (_req, res) => res.json({ scenarios: SCENARIOS.map(({ id, kind, title, summary, expect }) => ({ id, kind, title, summary, expect })) }));
   api.post('/scenario/:id', (req, res) => {
+    if (sourceOf(req) === 'real') throw refuse('mock_only_in_real', 'Scenarios are deterministic Mock demonstrations; switch to Mock to run them', 409);
     const sc = scenarioById(req.params.id);
     if (!sc) throw refuse('unknown_scenario', 'no scenario with that id', 404);
     const ws = wsOf(req, res);
+    ws.currentCall = null;
     const out = runScenarioDetailed(sc.id);
     const items = itemsFor(sc.kind, out.detail);
     const last = sc.kind === 'call' ? out.result.calls.at(-1) : null;
@@ -229,8 +270,12 @@ export function createApp({
   // Reset clears this workspace only (its key, policies, clock, audit log, last run and log) and gives its slot back.
   api.post('/reset', (req, res) => {
     const id = workspaceFrom(req);
+    workspaces.peek(id)?.nextEpoch(); // invalidate an older request before this workspace is replaced
+    const source = workspaces.peek(id)?.source || 'mock';
     workspaces.reset(id);
-    res.json({ reset: true, workspace: id, ...workspaces.get(id).lab.view() }); // starts again from the defaults and keeps its slot: the tab that pressed Reset is live, so its next request is not "forgotten"
+    const ws = workspaces.get(id);
+    ws.source = source;
+    res.json({ reset: true, workspace: id, ...(source === 'real' ? real.view() : ws.lab.view()) }); // starts again from the defaults and keeps its slot: the tab that pressed Reset is live, so its next request is not "forgotten"
   });
 
   api.use((_req, res) => res.status(404).json({ error: 'not_found', message: 'Not found' }));
@@ -252,6 +297,7 @@ export function createApp({
     if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'bad_json', message: 'The body is not valid JSON' });
     if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'too_large', message: 'The body is too large' });
     if (err?.type === 'charset.unsupported' || err?.type === 'encoding.unsupported') return res.status(415).json({ error: 'unsupported_encoding', message: 'Send the body as utf-8 JSON' });
+    if (process.env.NODE_ENV === 'test') log(`internal error: ${err?.stack || err}`);
     return res.status(500).json({ error: 'internal', message: 'The lab hit an internal error' });
   });
   app._health = health; // for tests and the doctor to stop the background timer
