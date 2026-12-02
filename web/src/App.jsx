@@ -104,9 +104,7 @@ export default function App() {
     <div className={`app${presenter ? " app--presenter" : ""}`}>
       <header className="shell-bar">
         <span className="shell-brand">
-          <span className="shell-logo" aria-hidden="true">PBA</span>
           <h1 className="shell-brand__full-name">{visible(story?.name || "Privilege Bedrock assume-role LAB")}</h1>
-          <span className="shell-brand__compact-name" aria-hidden="true">| Assumed role</span>
           {source && <span className="mode-chip" data-mode={source} data-testid="mode-badge" title={source === "real" ? "Real" : "Mock: nothing leaves this machine"}>{source === "real" ? "Real" : "Mock"}</span>}
         </span>
         <nav className="shell-nav shell-bar__nav" aria-label="Lab sections">{tabLinks}</nav>

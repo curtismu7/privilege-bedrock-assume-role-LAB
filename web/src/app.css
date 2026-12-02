@@ -4,11 +4,9 @@
 html { font-size: var(--fs, 16px); }
 .shell-bar { position: relative; z-index: 20; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0 -16px; padding: 6px 16px;
   background: var(--box-dark); color: var(--on-box); border-bottom: 3px solid transparent; border-image: var(--accent-gradient) 1; }
-.shell-bar .shell-brand h1 { margin: 0; color: var(--on-box); font-size: 16px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell-bar .shell-brand h1 { margin: 0; color: var(--on-box); font-size: 16px; line-height: 1.2; }
 .shell-brand .mode-chip { flex: 0 0 auto; }
-.shell-brand__compact-name { display: none; }
-.shell-bar .shell-brand { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 10px; font-weight: 700; min-width: 0; flex: 0 1 auto; overflow: hidden; }
-.shell-logo { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 4px; border-radius: var(--radius-sm); background: var(--accent-gradient); color: var(--on-accent); font: 800 var(--font-size-xs) var(--font-mono); }
+.shell-bar .shell-brand { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 10px; font-weight: 700; min-width: 0; flex: 0 0 auto; }
 .shell-bar .shell-nav { display: flex; gap: 2px; flex: 0 0 auto; min-width: 0; }
 .shell-nav a { display: inline-flex; align-items: center; min-height: 36px; padding: 0 6px; border-radius: var(--radius-sm); color: var(--on-box); text-decoration: none; font-size: var(--font-size-xs); font-weight: 600; white-space: nowrap; }
 .shell-nav a:hover { background: var(--surface-2); color: var(--text); }
@@ -21,54 +19,45 @@ html { font-size: var(--fs, 16px); }
 .shell-bar .top-menu__ctl select { width: 4.5rem; min-height: 32px; font-size: var(--fs-xs); }
 .shell-bar .top-menu .top-menu__ctl select { font-size: var(--fs-xs); }
 .top-menu__row > .sheet__nav { display: none; }
-@container shell (max-width: 1399px) {
-  .shell-bar .shell-brand h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .shell-bar .shell-brand__compact-name { display: inline; font-size: 16px; white-space: nowrap; }
-}
-/* The bar's negative 16px gutters are not part of its container: at a 900px viewport
-   its inline content is 868px. Switch desktop navigation at that boundary. */
-@container shell (max-width: 867px) {
-  .shell-bar .shell-nav { display: none; }
-  .shell-bar .tbtn.shell__menu { display: inline-flex; }
-}
-@container shell (max-width: 1699px) and (min-width: 600px) {
+/* The owner requires the full lab name, without a PBA abbreviation. Let navigation
+   and tools use a deliberate second line where a one-row header cannot contain it. */
+.shell-bar { flex-wrap: wrap; row-gap: 4px; }
+@container shell (max-width: 1699px) {
   .shell-bar .tbtn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .shell-bar .tbtn--squeeze { padding-inline: 9px; }
   .nav-label__full { display: none; }
   .nav-label__short { display: inline; }
+  .shell-bar .top-menu .tbtn { font-size: 12px; }
 }
-@container shell (max-width: 999px) and (min-width: 868px) {
-  .shell-bar .shell-brand { flex: 0 0 46px; gap: 0; }
-  .shell-bar .shell-brand__compact-name,
-  .shell-bar .shell-brand .mode-chip { display: none; }
-  .shell-bar .shell-logo { min-width: 46px; font-size: var(--fs-xs); }
+@container shell (max-width: 1199px) and (min-width: 664px) {
+  .shell-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .shell-bar .shell-bar__nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
+  .shell-bar .shell-right { grid-column: 2; justify-self: end; }
+}
+@container shell (max-width: 999px) and (min-width: 664px) {
+  .shell-bar .shell-brand { grid-column: 1 / -1; }
+  .shell-bar .shell-bar__nav { grid-column: 1; grid-row: 2; justify-self: start; }
+  .shell-bar .shell-right { grid-column: 2; grid-row: 2; }
   .shell-bar .top-menu__ctl select { font-size: 11px; }
   .shell-bar .top-menu .tbtn { min-height: 32px; height: 32px; font-size: 12px; }
 }
-@container shell (max-width: 999px) and (min-width: 868px) {
-  .shell-bar { gap: 6px; }
-  .shell-bar .shell-brand { flex-basis: 30px; }
-  .shell-bar .shell-logo { box-sizing: border-box; min-width: 30px; padding-inline: 1px; }
-  .shell-bar .shell-nav a { padding-inline: 3px; font-size: 12px; }
-  .shell-bar .seg button { padding-inline: 4px; }
-  .shell-bar .top-menu__row { gap: 2px; }
-  .shell-bar .tbtn--squeeze { padding-inline: 7px; }
-}
-@container shell (min-width: 1400px) {
-  .shell-bar .shell-brand { flex: 0 0 auto; }
-  .shell-bar .shell-brand h1 { flex-shrink: 0; }
-  .shell-bar .top-menu .tbtn { font-size: 12px; }
-}
 @container shell (max-width: 631px) {
-  .shell-bar .shell-brand { gap: 6px; }
-  .shell-bar .shell-brand__full-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .shell-bar .shell-brand .mode-chip,
-  .shell-bar .shell-brand__compact-name { display: none; }
-  .shell-bar .shell-logo { min-width: 46px; height: 32px; }
+  .shell-bar .shell-brand { flex: 1 1 0; gap: 6px; }
+  .shell-bar .shell-brand h1 { font-size: 16px; white-space: normal; }
+  .shell-bar .shell-brand .mode-chip { display: none; }
   .shell-bar .shell-nav { display: none; }
   .shell-bar .tbtn.shell__menu { display: inline-flex; }
+  .shell-bar .top-menu__row .seg,
+  .shell-bar .top-menu__row .top-menu__ctl,
+  .shell-bar .top-menu__row [data-testid="view-menu"],
+  .shell-bar .top-menu__row .tbtn--squeeze { display: none; }
   .sheet__nav > a { display: flex; align-items: center; box-sizing: border-box; white-space: nowrap; }
   .sheet__nav .nav-label__short { display: none; }
+  .sheet__nav .nav-label__full { display: inline; }
+}
+@container shell (min-width: 1729px) {
+  .shell-bar .shell-brand { flex: 0 0 auto; }
+  .shell-bar .shell-brand h1 { flex-shrink: 0; }
 }
 
 .page { max-width: 2200px; margin: 0 auto; padding: 4px 0 32px; min-width: 0; }

@@ -212,7 +212,10 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
   it("every page has a first-level heading and the page's own intro line", async () => {
     const user = await h.mount();
     for (const p of PAGES) { await nav(user, p); expect(screen.getByTestId("head-intro").textContent.length, p).toBeGreaterThan(30); }
-    expect(screen.getByRole("heading", { level: 1, name: "Privilege Bedrock assume-role LAB" })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { level: 1, name: "Privilege Bedrock assume-role LAB" });
+    expect(heading).toBeVisible();
+    expect(document.querySelector(".shell-brand").textContent).toContain("Privilege Bedrock assume-role LAB");
+    expect(document.querySelector(".shell-bar").textContent).not.toContain("PBA");
   });
 
   it("the random fallback fills the array in place (a typed array's map() would leave it zero), so ids differ", () => {
