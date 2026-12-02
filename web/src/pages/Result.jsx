@@ -6,7 +6,8 @@ import GatewayTrace from "../gateway-trace/GatewayTrace.jsx";
 import RunObservability from "../run-observability/RunObservability.jsx";
 import { HOP_LABEL, HOP_STATE, clockText, ms } from "../fmt";
 
-const BASIS = "Simulated: the lab's own mock gateway computed every decision, so each is marked checked. The hosts are .example names and the credentials shown are lab mocks, never real ones. How the real product words its response is UNVERIFIED.";
+const BASIS = "Simulated: the lab's own mock AI Gateway computed every decision, so each is marked checked. The hosts are .example names and the credentials shown are lab mocks, never real ones. How the real product words its response is UNVERIFIED.";
+const REAL_BASIS = "Observed HTTP response: this app called the configured Privilege gateway. The shared panel's generic lead is not evidence of an agent-gateway request log, per-check decision or IAM session on this route: only the verdict above carries the HTTP/model response. No hidden IAM, guard, budget or audit hop is inferred. Real requires deliberate configuration. Live Privilege gateway compatibility is UNVERIFIED.";
 const HOP_WORD = { done: "done", failed: "FAILED", skipped: "not reached" };
 
 // The six hops of one call as a strip: each is done, failed or not reached, so a failure shows where the call stopped and what did not run.
@@ -52,23 +53,26 @@ const label = (n, i) => (n > 1 ? `Call ${i + 1} of ${n}` : null);
 // The verdict first: the named result and its fix. For a scenario, whether the result equals the scenario's hand-written expectation.
 export function Verdict({ d, scenario }) {
   const c = d.call;
+  const real = c?.source === "real";
   return (
-    <Card tone={d.ok ? "ok" : "warn"} kicker={scenario ? `Scenario: ${scenario.title}` : "Your call on the live key"} testId="verdict">
+    <Card tone={d.ok ? "ok" : "warn"} kicker={scenario ? `Scenario: ${scenario.title}` : real ? "Observed response from the configured Privilege gateway" : "Your call on the live key"} testId="verdict">
       <h2 className="card__title"><Chip state={d.ok ? "ok" : "warn"} testId="verdict-chip">{d.ok ? "SERVED" : "REFUSED"}</Chip> <code data-testid="verdict-code">{visible(d.code)}</code></h2>
       <p data-testid="verdict-title"><strong>{visible(d.title)}</strong></p>
       <p data-testid="verdict-message">{visible(d.message)}</p>
       {!d.ok && d.fix && <p data-testid="verdict-fix"><strong>Fix:</strong> {visible(d.fix)}</p>}
       <dl className="kv">
         <dt>Stage</dt><dd data-testid="verdict-stage">{visible(d.stage)}</dd>
-        {c && <><dt>Lab time</dt><dd>{ms(c.clock.endedAt - c.clock.startedAt)} (clock {clockText(c.clock.endedAt)})</dd></>}
-        {c?.ok && <><dt>Served by</dt><dd data-testid="served-by"><code>{visible(`${c.servedBy.model} in ${c.servedBy.region}`)}</code></dd><dt>Tokens charged</dt><dd>{c.tokensCharged}</dd><dt>Answer (lab mock)</dt><dd><code>{visible(c.answer)}</code></dd></>}
+        {c && <><dt>{real ? "Measured call time" : "Lab time"}</dt><dd>{ms(c.latencyMs ?? (c.clock.endedAt - c.clock.startedAt))}</dd></>}
+        {real && <><dt>Gateway HTTP</dt><dd data-testid="gateway-http">{c.httpStatus ?? "no response"}</dd></>}
+        {c?.ok && <><dt>Served by</dt><dd data-testid="served-by"><code>{visible(`${c.servedBy.model}${real ? "" : ` in ${c.servedBy.region}`}`)}</code></dd>{!real && <><dt>Tokens charged</dt><dd>{c.tokensCharged}</dd></>}<dt>{real ? "Model answer" : "Answer (lab mock)"}</dt><dd data-testid={real ? "real-answer" : undefined}><code>{visible(c.answer)}</code></dd></>}
+        {real && <><dt>Token usage</dt><dd data-testid="real-usage">{c.usage.reported ? `${c.usage.totalTokens} reported by the gateway; this lab charges no budget itself` : "Not returned by the gateway"}</dd></>}
         {c?.session && <><dt>Session</dt><dd data-testid="verdict-session">assumed at {clockText(c.session.assumedAt)}, expires at {clockText(c.session.expiresAt)} on the lab clock</dd></>}
-        {c && <><dt>Audit entry</dt><dd data-testid="verdict-audit">#{c.audit.seq}: {visible(c.audit.outcome)}, {visible(c.audit.code)}</dd></>}
+        {c?.audit && <><dt>Audit entry</dt><dd data-testid="verdict-audit">#{c.audit.seq}: {visible(c.audit.outcome)}, {visible(c.audit.code)}</dd></>}
       </dl>
       {d.evaluation?.steps?.length > 0 && (
         <ul className="plain" data-testid="eval-steps">{d.evaluation.steps.map((s) => <li key={s.id}><Chip state={s.ok ? "ok" : "bad"}>{s.ok ? "pass" : "fail"}</Chip> {visible(s.id)}: {visible(s.detail)}</li>)}</ul>
       )}
-      <p className="muted">The wording is this lab's own (UNVERIFIED against the product or the cloud). A refusal is returned as a normal result; the lab does not imitate a status.</p>
+      <p className="muted">{real ? "No internal gateway IAM decision, session, guard, metering or audit is claimed: this route returned only the observed HTTP/model response." : "The wording is this lab's own (UNVERIFIED against the product or the cloud). A refusal is returned as a normal result; the lab does not imitate a status."}</p>
       {scenario && (
         <p data-testid="expectation" className={scenario.pass ? undefined : "field-error"} role={scenario.pass ? undefined : "alert"}>
           <Chip state={scenario.pass ? "ok" : "bad"}>{scenario.pass ? "matches the expectation" : "differs from the expectation"}</Chip>{" "}
@@ -119,8 +123,8 @@ export default function Result({ last, obs, source, page }) {
   if (!last || last.page !== page) {
     return (
       <Card tone="neutral" kicker="Result" title="No run yet" testId="result-empty">
-        <p>{page === "vertex" ? "Pick a Vertex scenario above or press Evaluate on your own policy." : "Pick a scenario above or press Call on your own key."} The verdict (the named result and its fix) appears here first, then the six hops of the call, the budget, the gateway trace and what the run left behind.</p>
-        <GatewayTrace exchanges={[]} source="mock" title="What the gateway did (simulated)" basisNote={BASIS} />
+        <p>{page === "vertex" ? "Pick a Vertex scenario above or press Evaluate on your own policy." : source === "real" ? "Enter a prompt and press Call now." : "Pick a scenario above or press Call on your own key."} {source === "real" ? "Only the configured gateway's observed HTTP/model response appears here. Product internals are not inferred." : "The verdict (the named result and its fix) appears here first, then the six hops of the call, the budget, the gateway trace and what the run left behind."}</p>
+        <GatewayTrace exchanges={[]} source={source} title={source === "real" ? "Observed Privilege gateway response" : "What the AI Gateway did (simulated)"} basisNote={source === "real" ? REAL_BASIS : BASIS} />
         <RunObservability record={null} source={source} streams={obs?.streams || []} />
       </Card>
     );
@@ -133,7 +137,7 @@ export default function Result({ last, obs, source, page }) {
       <Verdict d={d} scenario={scenario || null} />
       {d.keyShape && <KeyShape d={d.keyShape} />}
       {d.fallback && <Attempts d={d} />}
-      {d.calls.length > 0 && (
+      {d.call?.source !== "real" && d.calls.length > 0 && (
         <section className="card card--neutral" data-testid="call-path" aria-label="Call path">
           <p className="kicker">The call path: six hops, every one listed</p>
           {d.calls.map((c, i) => <HopStrip key={i} call={c} label={d.keyShape ? (i === 0 ? "Stored-credential key" : "Assumed-role key") : label(d.calls.length, i)} />)}
@@ -147,9 +151,9 @@ export default function Result({ last, obs, source, page }) {
           <p className="muted">Requests counted by Usage: {d.call.usage.requests}. A refused call is not charged.</p>
         </section>
       )}
-      <GatewayTrace exchanges={trace?.exchanges || []} source="mock" title="What the gateway did (simulated)" basisNote={BASIS} hot={["error", "ok", "code", "title", "fix", "Session"]} />
+      <GatewayTrace exchanges={source === "real" ? [] : (trace?.exchanges || [])} source={source} title={source === "real" ? "Observed Privilege gateway response" : "What the AI Gateway did (simulated)"} basisNote={source === "real" ? REAL_BASIS : BASIS} hot={["error", "ok", "code", "title", "fix", "Session"]} />
       <RunObservability record={obs?.record ?? null} source={source} streams={obs?.streams || []} title="What this run left behind" />
-      <p className="muted" data-testid="obs-note">In this lab: Agent is the calling app, Authorize holds the lab's mock IAM decisions (assume role, invoke permission, the Vertex binding), Privilege is the lab's model of the gateway (the guard, metering and the audit entry), Resource server is the mock Bedrock. Person and Agent gateway have nothing to log here and the panel says so. Times are when the lab computed them.</p>
+      <p className="muted" data-testid="obs-note">{source === "real" ? "This app holds one gateway response, not product logs. The configured Privilege key owns the assumed-role connection; IAM, metering and audit internals are not inferred from this HTTP response." : "In this lab: Agent is the calling app, Authorize holds the lab's mock IAM decisions (assume role, invoke permission, the Vertex binding), Privilege is the lab's model of the AI Gateway (the guard, metering and the audit entry), Resource server is the mock Bedrock. Person and Agent gateway have nothing to log here and the panel says so. Times are when the lab computed them."}</p>
       <details className="card card--neutral" data-testid="raw-result">
         <summary>The raw result</summary>
         <Json value={scenario ? { scenario, result: last.result } : last.result} label="The raw result" hot={HOT} />

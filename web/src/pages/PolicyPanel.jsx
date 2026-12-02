@@ -79,7 +79,7 @@ export default function PolicyPanel({ lab, trust, setTrust, permission, setPermi
         <label className="check"><input type="checkbox" checked={!!ev.refresh} onChange={(e) => setF({ refresh: e.target.checked })} data-testid="ev-refresh" /> Refresh an expired session (assume the role again)</label>
       </fieldset>
       {nowBad && <p className="field-error" role="alert" data-testid="ev-problem">Times are whole numbers of milliseconds.</p>}
-      <div className="seg"><button type="button" className="primary" onClick={evaluate} disabled={busy || nowBad} data-testid="evaluate">Evaluate</button></div>
+      <div className="controls"><button type="button" onClick={evaluate} disabled={busy || nowBad} data-testid="evaluate">Evaluate</button></div>
       {error && <p className="field-error" role="alert" data-testid="eval-error">The server refused the request: {visible(error)}</p>}
       {result && <EvalResult r={result} />}
     </Card>

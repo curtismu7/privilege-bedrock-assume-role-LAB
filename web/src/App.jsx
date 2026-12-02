@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import AboutDialog from "./about/AboutDialog.jsx";
-import ModeToggle from "./components/ModeToggle.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 import PresenterSay from "./components/PresenterSay.jsx";
 import useLab from "./hooks/useLab";
@@ -22,17 +21,15 @@ export const PAGES = [
   { id: "stories", label: "Stories and talk track", View: StoriesPage },
   { id: "limits", label: "Limits (UNVERIFIED)", View: LimitsPage },
 ];
-// The Real-or-mock modal (shared mode-modal) replaces the long simulation banner. This lab has no Real (the server says "not built yet" and answers 409),
-// so the mode is fixed at MOCK; the line keeps the claim label the old banner carried (release-notes claims are taken as written, the rest is UNVERIFIED).
-// The modal is the only place that line appears (owner ruling 2026-11-29): no persistent badge stays in the header after "Got it". The "Limits (UNVERIFIED)" nav entry is the lab's own and stays.
-// `real` is deliberately a "not built" line: if a live mode is ever wired, the shared default REAL text ("runs against your real tenant") must never show for this lab.
+// Only the modal carries the long simulation statement (owner ruling 2026-11-29). Real is configured in the server's ignored .env; never from this page.
 export const MODE_LINES = {
-  mock: "Simulated: a mock gateway, IAM evaluator, Bedrock and Vertex AI and a lab clock; nothing leaves this machine, and Real is not built. The claims are taken from the 2026-11-21 release notes, not checked against the product; the rest is this lab's own model and UNVERIFIED.",
-  real: "Real is not built in this lab: nothing here runs against a tenant or AWS.",
+  mock: "Simulated: a mock gateway, IAM evaluator, Bedrock and Vertex AI and a lab clock; nothing leaves this machine. The claims are taken from the 2026-11-21 release notes, not checked against the product; the rest is this lab's own model and UNVERIFIED.",
+  real: "Real calls the existing configured Privilege Bedrock Runtime route with the server's key. This app shows only the returned HTTP/model response. No AWS credentials or role details enter the browser; IAM scenarios and evaluators remain Mock.",
 };
 // One line per page above the content.
 const PAGE_INTRO = {
   "assumed-role": (cast) => `An LLM key that stores no cloud credential reaches Bedrock under an assumed IAM role.${cast?.castBrand && cast?.castApp ? ` In this story the key serves ${cast.castApp} at ${cast.castBrand}.` : ""} Compare the two key objects, edit the trust and permission policies, run a scenario or your own call: the verdict names the result and its fix, then the six hops of the call and what the run left behind.`,
+  real: "Call the existing Privilege Bedrock Runtime route and inspect the response it actually returns. The Privilege key owns the assumed-role connection; this app has no AWS credentials. Switch to Mock for IAM policies, failure scenarios and the explanatory six-hop model.",
   vertex: "On Vertex AI the gateway uses its own service account instead of an assumed role. Run a scenario or evaluate your own policy: the verdict names the result and its fix.",
   diagram: "The flow from the key to Bedrock under an assumed role, drawn from diagram-studio data. Drag the boxes, Simulate the arrows, Reset puts everything back.",
   stories: "Thirteen stories as data, told for an invented company. Each one opens the scenario it teaches. The talk track is the script behind them.",
@@ -89,11 +86,17 @@ export default function App() {
     clearScenarioHash();
     setForgotten(false);
     const ok = await lab.reset();
-    setResetMsg(ok ? "Reset: the key is back to the default assumed-role key with its default policies, the lab clock is at zero, the audit log and the last run are cleared and the diagram is back in place." : "Reset failed on the server; the view was reloaded.");
+    setResetMsg(ok ? (lab.source === "real" ? "Reset: this workspace's last run and run log are cleared. The server-side Privilege route and key are unchanged; no IAM session or product audit is reset by this app." : "Reset: the key is back to the default assumed-role key with its default policies, the lab clock is at zero, the audit log and the last run are cleared and the diagram is back in place.") : "Reset failed on the server; the view was reloaded.");
   };
 
   const { source, story, info } = lab;
   const View = PAGES.find((p) => p.id === page).View;
+  const tabLinks = PAGES.map((p) => {
+    const shortLabel = { stories: "Stories", limits: "Limits" }[p.id];
+    const label = source === "real" && p.id === "assumed-role" ? "Real gateway call" : p.label;
+    const mockOnly = source === "real" && p.id !== "assumed-role";
+    return <a key={p.id} href={`#${p.id}`} title={mockOnly ? `${p.label}: Mock-only; click to switch` : (shortLabel ? p.label : undefined)} aria-label={mockOnly ? `${p.label} (switch to Mock)` : (shortLabel ? p.label : undefined)} aria-current={page === p.id ? "page" : undefined} onClick={async (e) => { e.preventDefault(); if (mockOnly) { const r = await lab.switchMode("mock"); if (!r.ok) return; } select(p.id); }}><span className={shortLabel ? "nav-label__full" : undefined}>{label}</span>{mockOnly && <small> · Mock</small>}{shortLabel && <span className="nav-label__short" aria-hidden="true">{shortLabel}</span>}</a>;
+  });
   const sc = lab.last?.scenario && lab.last.page === page ? story?.stories.find((s) => s.scenario === lab.last.scenario.id) : null;
   const say = !story ? [] : page === "vertex" ? story.talkTrack.filter((x) => x.id === (sc ? sc.id : "S11")) : page === "assumed-role" ? story.talkTrack.filter((x) => x.id === (sc ? sc.id : "before-you-start")) : story.talkTrack.filter((x) => (PRESENTER_TALK[page] || []).includes(x.id));
 
@@ -101,14 +104,13 @@ export default function App() {
     <div className={`app${presenter ? " app--presenter" : ""}`}>
       <header className="shell-bar">
         <span className="shell-brand">
-          <span className="shell-logo" aria-hidden="true">PBA</span>
-          <h1>{visible(story?.name || "Privilege Bedrock assume-role LAB")}</h1>
-          {source && <span className="shell-badge" data-testid="mode" title="Mock: nothing leaves this machine">{source === "real" ? "Real" : "Mock"}</span>}
+          <h1 className="shell-brand__full-name">{visible(story?.name || "Privilege Bedrock assume-role LAB")}</h1>
+          {source && <span className="mode-chip" data-mode={source} data-testid="mode-badge" title={source === "real" ? "Real" : "Mock: nothing leaves this machine"}>{source === "real" ? "Real" : "Mock"}</span>}
         </span>
-        <nav className="shell-nav" aria-label="Lab sections">
-          {PAGES.map((p) => <a key={p.id} href={`#${p.id}`} aria-current={page === p.id ? "page" : undefined} onClick={(e) => { e.preventDefault(); select(p.id); }}>{p.label}</a>)}
-        </nav>
+        <nav className="shell-nav shell-bar__nav" aria-label="Lab sections">{tabLinks}</nav>
         <TopMenu
+          // The shared TopMenu owns the Mock | Real control; the server supplies configuration availability and its reason.
+          mode={{ value: source || "mock", onChange: (s) => { if (s !== source) clearScenarioHash(); return lab.switchMode(s); }, realAvailable: info?.realAvailable !== false, realHint: info?.realReason }}
           vertical={{ value: lab.vertical, onChange: (v) => { clearScenarioHash(); lab.setVertical(v); }, options: story ? story.verticals.map((v) => v.id) : [lab.vertical] }}
           theme={{ value: theme, onChange: pickTheme }}
           fontSize={{ value: fontStep, onChange: setFontStep }}
@@ -118,8 +120,16 @@ export default function App() {
           version={info?.version ? `v${info.version}` : null}
           onVersion={() => setAboutOpen((v) => !v)}
           onReset={reset}
-          extra={<ModeToggle source={source || "mock"} info={info} onSwitch={(s) => { if (s !== source) clearScenarioHash(); return lab.switchMode(s); }} />}
-        />
+        >
+          <div className="sheet__nav" aria-label="Menu sections">
+            {tabLinks}
+            <label className="sheet__vertical">Vertical
+              <select aria-label="Vertical menu" data-testid="sheet-vertical-select" value={lab.vertical} onChange={(e) => { clearScenarioHash(); lab.setVertical(e.target.value); }}>
+                {(story ? story.verticals.map((v) => v.id) : [lab.vertical]).map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </label>
+          </div>
+        </TopMenu>
       </header>
       <main className="page">
         {forgotten && (
@@ -136,13 +146,13 @@ export default function App() {
           </div>
         )}
         <p className={resetMsg ? "reset-note" : "sr-only"} role="status" aria-live="polite" data-testid="reset-note">{resetMsg}</p>
-        {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{typeof PAGE_INTRO[page] === "function" ? PAGE_INTRO[page](story?.cast) : PAGE_INTRO[page]}</p></div>}
+        {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{source === "real" && page === "assumed-role" ? PAGE_INTRO.real : (typeof PAGE_INTRO[page] === "function" ? PAGE_INTRO[page](story?.cast) : PAGE_INTRO[page])}</p></div>}
         {presenter && <PresenterSay say={say} heading={null} />}
         <div id={`panel-${page}`}>
           {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={`${page}-${lab.epoch}`} lab={lab} />}
         </div>
       </main>
-      <ModeModal mode="mock" lines={MODE_LINES} storageKey="pba-mode" />
+      <ModeModal mode={info ? source : null} lines={MODE_LINES} storageKey="pba-mode" />
       <AboutDialog isOpen={aboutOpen} onClose={() => setAboutOpen(false)} info={info} version={info?.version ? `v${info.version}` : ""} />
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={dialogItems(story?.talkTrack ?? [])} />
     </div>

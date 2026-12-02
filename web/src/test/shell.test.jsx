@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { act } from "react";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { BANNER } from "../../../server/src/data.js";
 import { validateConfig } from "../../../server/src/customer.js";
@@ -21,7 +22,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     expect(modal).toHaveTextContent(/nothing leaves this machine/);
     expect(modal).toHaveTextContent(/taken from the 2026-11-21 release notes, not checked against the product/);
     expect(modal).toHaveTextContent(/UNVERIFIED/);
-    expect(modal).toHaveTextContent(/Real is not built/);
+    expect(modal).toHaveTextContent(/nothing leaves this machine/);
     expect(MODE_LINES.mock).toMatch(/UNVERIFIED/);
     await user.click(screen.getByTestId("mode-modal-ok"));
     expect(screen.queryByTestId("mode-modal")).toBeNull();
@@ -31,8 +32,8 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
       expect(document.querySelector("main > .banner"), p).toBeNull();
       // Modal only: once it is dismissed the header carries just the mode badge (no UNVERIFIED badge); the Limits tab named UNVERIFIED in the nav is the lab's own and stays.
       expect(screen.queryByTestId("claim-label"), p).toBeNull();
-      expect(screen.getByTestId("mode"), p).toHaveTextContent("Mock");
-      expect(screen.getByRole("link", { name: "Limits (UNVERIFIED)" }), p).toBeInTheDocument();
+      expect(screen.getByTestId("mode-badge"), p).toHaveTextContent("Mock");
+      expect(within(document.querySelector(".shell-nav")).getByRole("link", { name: "Limits (UNVERIFIED)" }), p).toBeInTheDocument();
     }
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
@@ -42,12 +43,13 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     await user.click(screen.getByTestId("mode-modal-ok"));
     cleanup();
     render(<App />); // same sessionStorage, as after a page reload
-    await screen.findByTestId("mode");
+    await screen.findByTestId("mode-badge");
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
-  it("the shared default REAL text can never show: MODE_LINES.real says Real is not built", () => {
-    expect(MODE_LINES.real).toMatch(/Real is not built/);
+  it("the shared default REAL text can never show: Real states the configured route and its evidence limits", () => {
+    expect(MODE_LINES.real).toMatch(/configured Privilege Bedrock Runtime route/);
+    expect(MODE_LINES.real).toMatch(/IAM scenarios and evaluators remain Mock/);
     expect(MODE_LINES.real).not.toMatch(/your real tenant/);
   });
 
@@ -58,16 +60,44 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     expect(document.body.textContent).not.toContain(BANNER);
   });
 
-  it("shows the mode in the header and a Mock / Real toggle: Mock pressed, Real DISABLED with the plain reason from the server", async () => {
+  it("keeps the lab's five tabs in the shared header's nav slot and shows the neutral selected tab", async () => {
+    const user = await h.mount();
+    expect(within(document.querySelector(".top-menu__row")).getAllByRole("link", { hidden: true, name: /^(Assumed role|Vertex AI|Diagram|Stories and talk track|Limits \(UNVERIFIED\))$/ })).toHaveLength(5); // the second copy lives in the TopMenu children slot for the phone sheet
+    expect(document.querySelector(".top-menu__row > .sheet__nav")).toBeInTheDocument();
+    expect(document.querySelector(".shell-nav a[aria-current='page']")).toHaveTextContent("Assumed role");
+    await user.click(screen.getByTestId("menu-button"));
+    expect(screen.getByTestId("menu-sheet")).toBeInTheDocument();
+    expect(within(screen.getByTestId("menu-sheet")).getAllByRole("link", { name: /^(Assumed role|Vertex AI|Diagram|Stories and talk track|Limits \(UNVERIFIED\))$/ })).toHaveLength(5);
+    const sheetVertical = within(screen.getByTestId("menu-sheet")).getByTestId("sheet-vertical-select");
+    await user.selectOptions(sheetVertical, "finance");
+    await waitFor(() => expect(text("head-intro")).toContain(VERTICALS.finance.cast.castBrand));
+    expect(sheetVertical).toHaveValue("finance");
+    expect(screen.getByTestId("mode-badge")).toHaveTextContent("Mock");
+    expect(screen.getByTestId("mode-badge")).toHaveAttribute("data-mode", "mock");
+    expect(h.lab.calls.filter((c) => c.path === "/api/story").at(-1).search).toContain("vertical=finance");
+    await nav(user, "Vertex AI");
+    expect(document.querySelector(".shell-nav a[aria-current='page']")).toHaveTextContent("Vertex AI");
+    expect(screen.getByTestId("mode-badge")).toHaveClass("mode-chip");
+    expect(screen.queryByTestId("mode-toggle")).toBeNull();
+    expect(screen.getByTestId("mode-seg")).toBeInTheDocument();
+    expect(document.querySelectorAll(".shell-bar [data-testid='vertical-select']")).toHaveLength(1);
+    expect(document.querySelectorAll(".top-menu__row > .sheet__nav > nav")).toHaveLength(0);
+    expect(document.querySelectorAll(".top-menu__row > .sheet__nav > a")).toHaveLength(5);
+    expect(within(document.querySelector(".top-menu__row > .sheet__nav")).getByRole("link", { name: "Stories and talk track" })).toHaveAttribute("title", "Stories and talk track");
+    expect(within(document.querySelector(".top-menu__row > .sheet__nav")).getByRole("link", { name: "Limits (UNVERIFIED)" })).toHaveAttribute("title", "Limits (UNVERIFIED)");
+    expect(screen.queryByTestId("theme-select")).toBeNull();
+    expect(screen.queryByTestId("font-select")).toBeNull();
+  });
+
+  it("shows the mode in the header and the shared Mock / Real control: Mock pressed, Real unavailable with the plain server reason", async () => {
     await h.mount();
-    expect(text("mode")).toBe("Mock");
+    expect(text("mode-badge")).toBe("Mock");
     expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     const real = screen.getByTestId("mode-real");
-    expect(real).toBeDisabled();
+    expect(real).toHaveAttribute("aria-disabled", "true");
     const info = await h.lab.json("/api/info");
     expect(real).toHaveAttribute("title", info.realReason);
-    expect(text("real-reason")).toBe(info.realReason);
-    expect(info.realReason).toMatch(/not built yet/);
+    expect(info.realReason).toMatch(/existing Privilege Bedrock Runtime LLM route/);
   });
 
   it("the server's 409 for Real is shown as the server worded it (a stale page that still asks)", async () => {
@@ -75,8 +105,8 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     const real = screen.getByTestId("mode-real");
     expect(real).not.toBeDisabled();
     await user.click(real);
-    await waitFor(() => expect(screen.getByTestId("mode-error-banner")).toHaveTextContent(/not built yet/));
-    expect(text("mode")).toBe("Mock");
+    await waitFor(() => expect(screen.getByTestId("mode-error-banner")).toHaveTextContent(/set PRIVILEGE_LLM_URL/));
+    expect(text("mode-badge")).toBe("Mock");
     expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock"); // a refused Real never turns the modal to REAL
     expect(h.lab.calls.filter((c) => c.path === "/api/mode" && c.method === "POST").map((c) => c.body)).toEqual([{ source: "real" }]);
   });
@@ -85,7 +115,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     await h.mount({ overrides: { "/api/info": () => jsonResponse(502, { error: "bad_gateway", message: "The lab server did not answer." }) } }).catch(() => {});
     expect(await screen.findByTestId("load-error")).toHaveTextContent(/Could not load the lab/);
     expect(screen.getByTestId("retry")).toBeInTheDocument();
-    expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock"); // never blank, and never claiming more than it knows
+    expect(screen.queryByTestId("mode-modal")).toBeNull(); // no mode is known while info is unavailable: do not claim Mock prematurely // never blank, and never claiming more than it knows
     expect(screen.queryByTestId("banner")).toBeNull();
   });
 
@@ -129,6 +159,12 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     expect(within(say).getAllByText(/./, { selector: "p" }).length).toBeGreaterThanOrEqual(2);
     expect(say.textContent).not.toMatch(/\n\n/);
     expect(say.querySelectorAll("p")[1].textContent).toMatch(/Point at the key comparison/);
+    expect(screen.getByRole("heading", { name: "What the AI Gateway did (simulated)" })).toBeInTheDocument();
+    expect(text("obs-note")).toMatch(/AI Gateway/);
+    const traceTitles = [...document.querySelectorAll("[data-testid='gateway-trace'] summary strong")].map((el) => el.textContent);
+    expect(traceTitles).toContain("App to AI Gateway: served (success)");
+    expect(traceTitles).toContain("AI Gateway to the role service: role assumed");
+    expect(traceTitles).not.toEqual(expect.arrayContaining([expect.stringMatching(/^App to gateway:|^Gateway to the role service:/)]));
   });
 
   it("the talk track dialog opens with every section, filled for the vertical, one <p> per paragraph", async () => {
@@ -178,7 +214,10 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
   it("every page has a first-level heading and the page's own intro line", async () => {
     const user = await h.mount();
     for (const p of PAGES) { await nav(user, p); expect(screen.getByTestId("head-intro").textContent.length, p).toBeGreaterThan(30); }
-    expect(document.querySelectorAll("h1")).toHaveLength(1);
+    const heading = screen.getByRole("heading", { level: 1, name: "Privilege Bedrock assume-role LAB" });
+    expect(heading).toBeVisible();
+    expect(document.querySelector(".shell-brand").textContent).toContain("Privilege Bedrock assume-role LAB");
+    expect(document.querySelector(".shell-bar").textContent).not.toContain("PBA");
   });
 
   it("the random fallback fills the array in place (a typed array's map() would leave it zero), so ids differ", () => {
@@ -231,6 +270,41 @@ describe("a run in flight, a mode press that changes nothing, a deliberate hash 
     await screen.findByTestId("result-empty");
   });
 
+  it("a stale scenario cannot release a newer Call's controls or overwrite a following scenario", async () => {
+    let finishOldScenario;
+    let finishCall;
+    const user = await h.mount({ overrides: {
+      "/api/scenario/success": (_i, _u, go) => new Promise((resolve) => {
+        let done = false;
+        finishOldScenario = async () => { if (done) return; done = true; resolve(await go()); };
+      }),
+      "/api/call": (_i, _u, go) => new Promise((resolve) => {
+        let done = false;
+        finishCall = async () => { if (done) return; done = true; resolve(await go()); };
+      }),
+    } });
+    await user.click(await screen.findByTestId("scenario-success"));
+    await waitFor(() => { if (!finishOldScenario) throw new Error("Old scenario has not started"); });
+    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
+    await waitFor(() => expect(screen.getByTestId("call")).toBeEnabled());
+    await user.click(screen.getByTestId("call"));
+    await waitFor(() => { if (!finishCall) throw new Error("Newer Call has not started"); });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByTestId("scenario-wrong-trust-principal")).toBeDisabled();
+    await finishOldScenario();
+    await waitFor(() => expect(h.lab.calls.some((c) => c.path === "/api/scenario/success")).toBe(true));
+    expect(screen.getByTestId("scenario-wrong-trust-principal")).toBeDisabled();
+    await finishCall();
+    await waitFor(() => expect(h.lab.calls.filter((c) => c.path === "/api/call")).toHaveLength(1)); // the delayed Call completed on the server
+    await waitFor(() => expect(screen.getByTestId("scenario-wrong-trust-principal")).toBeEnabled());
+    await user.click(screen.getByTestId("scenario-wrong-trust-principal"));
+    await waitFor(() => expect(text("verdict-code")).toBe("trust_principal_mismatch"));
+    await waitFor(() => expect(h.lab.calls.filter((c) => c.path === "/api/run-observability")).toHaveLength(2)); // both responses consumed; any stale busy release has happened
+    await waitFor(() => expect(screen.getByTestId("call")).toBeEnabled());
+    expect(text("verdict-code")).toBe("trust_principal_mismatch");
+    expect(screen.getByTestId("call")).toBeEnabled();
+  });
+
   it("Reset while a run is in flight says so and does nothing (the shared menu cannot disable its button); afterwards it works", async () => {
     const user = await h.mount({ overrides: { "/api/scenario/success": slow(400) } });
     await user.click(await screen.findByTestId("scenario-success"));
@@ -241,6 +315,54 @@ describe("a run in flight, a mode press that changes nothing, a deliberate hash 
     await user.click(screen.getByTestId("reset"));
     await screen.findByTestId("result-empty");
     expect(h.lab.calls.some((c) => c.path === "/api/reset")).toBe(true);
+  });
+
+  it("a refused mode switch releases an abandoned Call after that Call finishes", async () => {
+    let finishCall;
+    let holdCall = true;
+    const user = await h.mount({ overrides: {
+      "/api/info": async (_i, _u, go) => { const r = await go(); return jsonResponse(200, { ...(await r.json()), realAvailable: true }); },
+      "/api/call": (_i, _u, go) => {
+        if (!holdCall) return go();
+        return new Promise((resolve) => {
+          let done = false;
+          finishCall = async () => { if (done) return; done = true; holdCall = false; resolve(await go()); };
+        });
+      },
+    } });
+    await user.click(await screen.findByTestId("call"));
+    await waitFor(() => { if (!finishCall) throw new Error("Call has not started"); });
+    await user.click(screen.getByTestId("mode-real"));
+    await waitFor(() => expect(screen.getByTestId("mode-error-banner")).toHaveTextContent(/set PRIVILEGE_LLM_URL/));
+    await act(async () => finishCall());
+    await screen.findByTestId("call");
+    expect(screen.getByTestId("call")).toBeEnabled();
+    expect(text("mode-badge")).toBe("Mock");
+    expect(screen.queryByTestId("verdict")).toBeNull();
+    await user.click(screen.getByTestId("call"));
+    await waitFor(() => expect(text("verdict-code")).toBe("success"));
+  });
+
+  it("a delayed mode switch cannot restore the old vertical after a newer selection", async () => {
+    let finishMode;
+    let financeLoaded = false;
+    const user = await h.mount({ real: {}, overrides: {
+      "/api/story": async (_i, u, go) => { const r = await go(); if (u.searchParams.get("vertical") === "finance") financeLoaded = true; return r; },
+      "/api/mode": (_i, _u, go) => new Promise((resolve) => {
+        let done = false;
+        finishMode = async () => { if (done) return; done = true; resolve(await go()); };
+      }),
+    } });
+    await user.click(screen.getByTestId("mode-mock"));
+    await waitFor(() => { if (!finishMode) throw new Error("Mode switch has not started"); });
+    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
+    await waitFor(() => expect(financeLoaded).toBe(true));
+    await act(async () => finishMode());
+    await waitFor(() => expect(text("mode-badge")).toBe("Mock"));
+    expect(screen.getByTestId("vertical-select")).toHaveValue("finance");
+    expect(text("head-intro")).toContain("Fabrikam Bank");
+    expect(text("head-intro")).not.toContain("AirGuard Airlines");
+    expect(h.lab.calls.filter((c) => c.path === "/api/story").at(-1).search).toContain("vertical=finance");
   });
 
   it("a mode switch clears the scenario from the address too", async () => {
@@ -382,7 +504,7 @@ describe("the version button, and a workspace the server forgot", () => {
     let n = 0;
     await h.mount({ customer: validateConfig({ vertical: "health", cast: { brand: "Test Brand Co" } }), overrides: { "/api/story": async (_i, _u, go) => (++n === 1 ? jsonResponse(502, { error: "bad_gateway", message: "down" }) : go()) } }).catch(() => {});
     await userEvent.setup().click(await screen.findByTestId("retry"));
-    await waitFor(() => expect(document.querySelector("[data-testid='mode']")).toBeTruthy());
+    await waitFor(() => expect(document.querySelector("[data-testid='mode-badge']")).toBeTruthy());
     const stories = h.lab.calls.filter((c) => c.path === "/api/story");
     expect(stories.map((c) => c.search)).toEqual(["", ""]);
     expect(screen.getByTestId("vertical-select")).toHaveValue("health");

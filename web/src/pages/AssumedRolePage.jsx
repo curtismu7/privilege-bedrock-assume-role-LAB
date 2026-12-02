@@ -7,6 +7,7 @@ import CallPanel from "./CallPanel.jsx";
 import KeyPanel from "./KeyPanel.jsx";
 import PolicyPanel from "./PolicyPanel.jsx";
 import Result from "./Result.jsx";
+import RealCall from "./RealCall.jsx";
 import ScenarioPicker from "./ScenarioPicker.jsx";
 import Snippets from "./Snippets.jsx";
 import { visible } from "../safeText";
@@ -53,6 +54,8 @@ export default function AssumedRolePage({ lab }) {
   const activeScenario = scenarios.find((s) => s.id === active);
 
   if (loadError) return <Card tone="warn" title="The lab could not be loaded" testId="assumed-load-error"><p role="alert">{visible(loadError)}</p></Card>;
+  if (info.source === "mock" && !shapes) return <Loading />;
+  if (info.source === "real") return <RealCall lab={lab} live={live} />;
   if (!live || !shapes) return <Loading />;
 
   return (

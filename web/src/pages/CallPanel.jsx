@@ -53,7 +53,7 @@ export default function CallPanel({ lab, live, trust, permission, onCalled }) {
         </div>
       </section>
       <p className="muted">Each call sends the policies in the editors above. Changing a policy keeps a session already held, so its effect shows after the expiry.</p>
-      <div className="seg">
+      <div className="controls controls--call">
         <button type="button" className="primary" onClick={() => run(0)} disabled={lab.busy || promptBad} data-testid="call">Call now</button>
         <button type="button" onClick={() => run(Number(advance))} disabled={lab.busy || promptBad || advBad || advance === "0"} data-testid="call-advance">Advance, then call</button>
       </div>

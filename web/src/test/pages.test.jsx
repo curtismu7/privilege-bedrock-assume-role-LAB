@@ -44,7 +44,7 @@ describe("Stories and talk track", () => {
     await user.click(screen.getByTestId("story-show-S02"));
     await screen.findByTestId("verdict");
     expect(text("verdict-code")).toBe("trust_principal_mismatch");
-    await user.click(screen.getByRole("link", { name: "Stories and talk track" }));
+    await user.click(within(document.querySelector(".shell-nav")).getByRole("link", { name: "Stories and talk track" }));
     await user.click(await screen.findByTestId("story-show-S12"));
     await waitFor(() => expect(text("verdict-code")).toBe("vertex_role_missing"));
   });
@@ -59,7 +59,7 @@ describe("Limits page: what the release notes say versus the lab's model", () =>
     expect(items("limits-model-list")).toEqual([...LAB_MODEL]);
     expect(items("limits-unverified-list")).toEqual([...UNVERIFIED]);
     expect(items("limits-open-list")).toEqual([...NOT_CLAIMED]);
-    expect(text("limits-real-reason")).toMatch(/not built yet/);
+    expect(text("limits-real-reason")).toMatch(/set PRIVILEGE_LLM_URL/);
     for (const w of [/console setup fields/, /session length/, /error text/, /order of the checks/, /refreshes an expired session/]) expect(text("limits-unverified-list")).toMatch(w);
   });
 });

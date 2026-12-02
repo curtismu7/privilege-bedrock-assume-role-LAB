@@ -25,8 +25,8 @@ test('GET /api/info: Mock, Real not available with a plain reason, banner and UN
     const { json } = await lab.get('/api/info');
     assert.equal(json.source, 'mock');
     assert.equal(json.realAvailable, false);
-    assert.match(json.realReason, /not built yet/);
-    assert.match(json.realReason, /owner-run and read-only/);
+    assert.match(json.realReason, /existing Privilege Bedrock Runtime LLM route/);
+    assert.match(json.realReason, /Mock needs none of these/);
     assert.match(json.banner, /SIMULATED/);
     assert.match(json.banner, /UNVERIFIED/);
     assert.match(json.banner, /2026-11-21/);
@@ -43,7 +43,7 @@ test('POST /api/mode: mock ok, real refused 409 with a plain message, anything e
     const real = await lab.send('POST', '/api/mode', { source: 'real' });
     assert.equal(real.status, 409);
     assert.equal(real.json.error, 'real_unavailable');
-    assert.match(real.json.message, /not built yet/);
+    assert.match(real.json.message, /set PRIVILEGE_LLM_URL/);
     assert.equal(real.json.source, 'mock');
     err(await lab.send('POST', '/api/mode', { source: 'live' }), 400, 'bad_source');
     err(await lab.send('POST', '/api/mode', { source: 'mock', extra: 1 }), 400, 'unknown_field');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertRunObservability, LAYERS, classify, defaultLayers } from '../src/runObservability.js';
-import { buildRunRecord, decisionLine, durationMs, eventsFor, itemsFor, mockLayers } from '../src/runObs.js';
+import { buildRunRecord, decisionLine, durationMs, eventsFor, itemsFor, mockLayers, STREAMS } from '../src/runObs.js';
 import { SCENARIOS, runScenarioDetailed } from '../src/scenarios.js';
 import { createLab } from '../src/lab.js';
 import { DEFAULT_PROMPT } from '../src/data.js';
@@ -71,6 +71,13 @@ test('the stdout line: one per decision, loopless vocabulary, a hostile name can
   assert.ok(!/[\r\n]/.test(hostile));
   assert.equal(hostile.split(' ').filter((w) => w.startsWith('result=')).length, 1);
   assert.equal((hostile.match(/ run=/g) || []).length, 1);
+});
+
+test('lab-owned observability prose names the AI Gateway, never a generic product label', async () => {
+  const { record, events, items } = await recordFor('success');
+  const text = JSON.stringify([record.reasons, mockLayers(events, items), STREAMS]);
+  assert.match(text, /AI Gateway/);
+  assert.doesNotMatch(text, /This lab has no separate Agent Gateway hop|This lab has no separate agent gateway hop|Privilege gateway|"lab mock LLM gateway"/);
 });
 
 test('no stdout line uses a word a shared matcher reads as a decision, and none is classified as a product line', async () => {

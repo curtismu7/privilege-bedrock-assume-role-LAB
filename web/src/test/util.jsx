@@ -20,12 +20,12 @@ export function useLabHarness() {
     if (page) window.location.hash = `#${page}`;
     const user = userEvent.setup();
     render(<App />);
-    await screen.findByTestId("mode");
-    await waitFor(() => { if (!document.querySelector("[data-testid='mode']")) throw new Error("not loaded"); });
+    await screen.findByTestId("mode-badge");
+    await waitFor(() => { if (!document.querySelector("[data-testid='mode-badge']")) throw new Error("not loaded"); });
     return user;
   };
   return ctx;
 }
 
-export const nav = async (user, label) => { await user.click(within(screen.getByRole("navigation", { name: "Lab sections" })).getByRole("link", { name: label })); };
+export const nav = async (user, label) => { await user.click(within(document.querySelector(".shell-nav")).getByRole("link", { name: label })); };
 export const text = (id) => screen.getByTestId(id).textContent;

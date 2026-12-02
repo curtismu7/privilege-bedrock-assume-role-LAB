@@ -9,7 +9,7 @@
       "color": "dark"
     },
     "gw": {
-      "label": "Gateway",
+      "label": "AI Gateway",
       "color": "red"
     },
     "aws": {
@@ -36,9 +36,9 @@
     {
       "id": "gw",
       "group": "gw",
-      "label": "Gateway",
+      "label": "AI Gateway",
       "sub": [
-        "Reaches Bedrock under an assumed IAM role (release notes)"
+        "The AI Gateway in PingOne Privilege reaches Bedrock under an assumed IAM role (release notes)"
       ],
       "x": 400,
       "y": 140
@@ -114,7 +114,7 @@
     },
     {
       "title": "Assume the customer’s role",
-      "what": "The gateway assumes an IAM role to reach Bedrock. In the lab model the role’s trust policy has to name the gateway, and an external ID can be required.",
+      "what": "The AI Gateway assumes an IAM role to reach Bedrock. In the lab model the role’s trust policy has to name the AI Gateway, and an external ID can be required.",
       "why": "Lab model. UNVERIFIED: the console fields, the session length and the error text. Failures the lab shows, each with its own named result: wrong trust principal, external ID mismatch, missing invoke permission, model not enabled in the region, expired session.",
       "edges": [
         1
@@ -122,7 +122,7 @@
     },
     {
       "title": "Short-lived credentials",
-      "what": "In the lab model the role hands short-lived credentials back to the gateway, used for this call and refreshed when they expire.",
+      "what": "In the lab model the role hands short-lived credentials back to the AI Gateway, used for this call and refreshed when they expire.",
       "why": "Session length and refresh are lab model and UNVERIFIED.",
       "edges": [
         2
@@ -130,8 +130,8 @@
     },
     {
       "title": "Call Bedrock",
-      "what": "The gateway makes the model call on Amazon Bedrock under the assumed role and the answer comes back through the gateway (release notes: the same route also works as a fallback target).",
-      "why": "The gateway, not the role, makes the call (lab model).",
+      "what": "The AI Gateway makes the model call on Amazon Bedrock under the assumed role and the answer comes back through the AI Gateway (release notes: the same route also works as a fallback target).",
+      "why": "The AI Gateway, not the role, makes the call (lab model).",
       "edges": [
         3
       ]

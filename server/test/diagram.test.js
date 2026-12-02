@@ -32,8 +32,12 @@ test('the shape the page reads has one step per arrow, in the data\'s order, wit
   assert.deepEqual(d.steps.map((s) => s.label), ['call with the key', 'assume the role (lab model)', 'short-lived credentials (lab model)', 'the model call', 'metering, AI Guard, audit']);
 });
 
-test('the diagram text keeps the honesty: sourced claim stated, the rest labelled lab model or UNVERIFIED', () => {
-  const text = JSON.stringify(rawDiagram('bedrock-assumed-role'));
+test('the diagram text keeps the honesty and names the AI Gateway: sourced claim stated, the rest labelled lab model or UNVERIFIED', () => {
+  const doc = rawDiagram('bedrock-assumed-role');
+  const text = JSON.stringify(doc);
+  assert.equal(doc.groups.gw.label, 'AI Gateway');
+  assert.equal(doc.nodes.find((n) => n.id === 'gw').label, 'AI Gateway');
+  assert.doesNotMatch(text, /"label":"(?:Agent |Privilege )?[Gg]ateway"/);
   assert.match(text, /release notes/); assert.match(text, /UNVERIFIED/); assert.match(text, /lab model/i);
   assert.doesNotMatch(text, /rate.?limit/i);
 });

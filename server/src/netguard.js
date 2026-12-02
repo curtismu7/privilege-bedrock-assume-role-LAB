@@ -1,5 +1,5 @@
-// Runtime netguard: zero real outbound. Every non-loopback socket, DNS lookup, fetch and UDP send is refused and recorded.
-// Everything in this lab is in-process (mock providers, lab clock), so nothing has a reason to leave the machine: there is no allowlist.
+// Runtime netguard: Mock has zero real outbound. Only the configured Real gateway can temporarily permit its one HTTPS hostname;
+// every other non-loopback socket, DNS lookup, fetch and UDP send is refused and recorded. Loopback lab/test traffic always works.
 import dns from 'node:dns';
 import net from 'node:net';
 import dgram from 'node:dgram';
@@ -9,7 +9,10 @@ let active = null;
 
 export function installNetguard() {
   if (active) return active;
-  const mayLeave = (h) => isLoopbackHost(h);
+  const permissions = new Map();
+  const normalize = (h) => String(h).replace(/^\[|\]$/g, '').toLowerCase();
+  const mayResolve = (h) => isLoopbackHost(h) || [...permissions.keys()].some((key) => key.startsWith(`${normalize(h)}\0`));
+  const mayLeave = (h, p) => isLoopbackHost(h) || (permissions.get(`${normalize(h)}\0${p}`) || 0) > 0;
   const attempts = [];
   const real = {
     connect: net.Socket.prototype.connect, lookup: dns.lookup, fetch: globalThis.fetch, send: dgram.Socket.prototype.send,
@@ -20,7 +23,7 @@ export function installNetguard() {
   const savedResolvers = [];
   const blockedResolver = (label, name, target) => function guardedResolve(host, ...rest) {
     const h = String(host);
-    if (mayLeave(h)) return target.apply(this, [host, ...rest]);
+    if (mayResolve(h)) return target.apply(this, [host, ...rest]);
     attempts.push(`dns:${h}`);
     const err = new Error(`network blocked: ${h}`);
     const cb = rest.find((r) => typeof r === 'function');
@@ -35,24 +38,24 @@ export function installNetguard() {
       holder[name] = blockedResolver(label, name, orig);
     }
   }
-  const hostOf = (rawArgs) => {
+  const hostPortOf = (rawArgs) => {
     // Node's net.connect hands socket.connect() a normalized ARRAY [options, cb] as the first argument; unwrap it.
     const args = Array.isArray(rawArgs[0]) ? rawArgs[0] : rawArgs;
     const a = args[0];
-    if (a && typeof a === 'object' && !Array.isArray(a)) return a.path ? 'unix-socket' : (a.host || 'localhost');
-    if (typeof a === 'string' && Number.isNaN(Number(a))) return 'unix-socket';
-    return typeof args[1] === 'string' ? args[1] : 'localhost';
+    if (a && typeof a === 'object' && !Array.isArray(a)) return [a.path ? 'unix-socket' : (a.host || 'localhost'), Number(a.port || 0)];
+    if (typeof a === 'string' && Number.isNaN(Number(a))) return ['unix-socket', 0];
+    return [typeof args[1] === 'string' ? args[1] : 'localhost', Number(a || 0)];
   };
   net.Socket.prototype.connect = function guardedConnect(...args) {
-    const host = hostOf(args);
-    if (!mayLeave(host)) { attempts.push(`socket:${host}`); throw new Error(`network blocked: ${host}`); }
+    const [host, port] = hostPortOf(args);
+    if (!mayLeave(host, port)) { attempts.push(`socket:${host}`); throw new Error(`network blocked: ${host}`); }
     return real.connect.apply(this, args);
   };
   // listen() resolves its bind address through lookup. A wildcard bind (a container's 0.0.0.0 bind) and a literal IP (an opted-in PBA_BIND address) need no
   // name server and are not outbound; connecting to them is still refused by the socket guard above, so only the lookup is allowed.
   const bindOnly = (h) => h === '0.0.0.0' || h === '::' || (typeof h === 'string' && net.isIP(h) !== 0);
   dns.lookup = function guardedLookup(host, ...rest) {
-    if (!mayLeave(host) && !bindOnly(host)) {
+    if (!mayResolve(host) && !bindOnly(host)) {
       attempts.push(`dns:${host}`);
       const cb = rest.find((r) => typeof r === 'function');
       return cb?.(new Error(`network blocked: ${host}`));
@@ -60,13 +63,17 @@ export function installNetguard() {
     return real.lookup.call(dns, host, ...rest);
   };
   dns.promises.lookup = async function guardedPromiseLookup(host, ...rest) {
-    if (!mayLeave(host) && !bindOnly(host)) { attempts.push(`dns:${host}`); throw new Error(`network blocked: ${host}`); }
+    if (!mayResolve(host) && !bindOnly(host)) { attempts.push(`dns:${host}`); throw new Error(`network blocked: ${host}`); }
     return real.plookup.call(dns.promises, host, ...rest);
   };
   globalThis.fetch = async function guardedFetch(input, init) {
     const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
-    if (!mayLeave(url.hostname)) { attempts.push(`fetch:${url.hostname}`); throw new Error(`network blocked: ${url.hostname}`); }
-    return real.fetch(input, init);
+    if (!isLoopbackHost(url.hostname) && (url.protocol !== 'https:' || !mayLeave(url.hostname, Number(url.port || 443)))) { attempts.push(`fetch:${url.hostname}`); throw new Error(`network blocked: ${url.hostname}`); }
+    // An allowed remote URL must also have its underlying DNS and socket permitted; fetch itself is not a second route out.
+    if (isLoopbackHost(url.hostname)) return real.fetch(input, init);
+    const permission = active?.createRealPermission(url.hostname, Number(url.port || 443));
+    permission?.(true);
+    try { return await real.fetch(input, init); } finally { permission?.(false); }
   };
   dgram.Socket.prototype.send = function guardedSend(...args) {
     // send(msg, [offset, length,] port [, address] [, cb]): the message is args[0] and is never the address.
@@ -79,6 +86,14 @@ export function installNetguard() {
   };
   active = {
     attempts,
+    createRealPermission(hostname, port = 443) {
+      if (!hostname) return () => {};
+      const key = `${normalize(hostname)}\0${Number(port)}`;
+      return (on) => {
+        const calls = Math.max(0, (permissions.get(key) || 0) + (on ? 1 : -1));
+        if (calls) permissions.set(key, calls); else permissions.delete(key);
+      };
+    },
     restore() {
       for (const [holder, name, orig] of savedResolvers) holder[name] = orig;
       dns.promises.lookup = real.plookup;
