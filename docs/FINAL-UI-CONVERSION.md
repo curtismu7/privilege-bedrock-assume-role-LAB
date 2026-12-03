@@ -23,7 +23,7 @@ State at the end: **CONVERTED — original conversion and owner-requested full-n
   - `npm run build`: Vite production build succeeded, 101 modules.
   - `npm run content-pack`: valid; `npm run doctor`: every check passed, including all 13 HTTP scenarios and netguard zero outbound.
   - `bash scripts/check-pins.sh <worktree>`: all seven package pins OK; lab vendored-pin tests pass. `ReleaseNotes.jsx` is included in the top-menu comparison and its required-file coverage via the existing `extra` mechanism; the shared pin itself covers only `TopMenu.jsx` and `top-menu.css`.
-  - `STANDALONE_UI_CANONICAL=<canonical-css> bash scripts/check-ui-standard.sh`: canonical copy and pinned hash OK, canonical SHA-256 `726e22dd272f34dfcc47cadbafc5a2a00cc832132d52068baee9fe6f68708797`.
+  - `STANDALONE_UI_CANONICAL=<canonical-css> bash scripts/check-ui-standard.sh`: canonical copy and pinned hash OK, canonical SHA-256 `325be787dd6a2aa10f9772485e2cfb8ee2f398ad213176c3adb128df9d7468b6`.
   - `node scripts/check-ui-patterns.mjs --root <worktree-parent> --app privilege-bedrock-assume-role-LAB`: **0 clean pages / 0 enforced failures**; all five carry advisory T5/B1, Assumed role and Vertex also S1, Stories and Limits P9 instead of S1. Shared typography/pin styling and the hand-rolled shared release-notes dialog remain parked; no new lab dialog was added.
   - `bash scripts/check-no-ai-attribution.sh`: 0 tracked-file and 0 recent-commit credits. `git diff --check`: clean.
   - React `act(...)` warnings already present in the web output are non-fatal and unchanged in scope.
