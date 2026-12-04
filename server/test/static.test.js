@@ -25,13 +25,13 @@ const VENDORED = [/web\/src\/(diagram-kit|top-menu|floating-dialog|gateway-trace
 const OWN_REPO = /^github\.com\/curtismu7\/privilege-bedrock-assume-role-LAB(\/|$)/i;
 const isVendored = (p) => VENDORED.some((re) => re.test(p.split(path.sep).join('/')));
 
-test('every host named in this lab\'s own text is loopback, .example or .invalid, or this lab\'s own repo (the apex example.com is not allowed)', () => {
+test('every host named in this lab\'s own text is loopback, .example or .invalid, or this lab\'s own repo (the apex example.com is not allowed); compose may name the lab-proxy host for the Shelf link', () => {
   const bad = [];
   for (const p of mine.filter((f) => !isVendored(f))) {
     for (const m of text(p).matchAll(/\b(?:https?|wss?):\/\/([^\s"'`<>\\)#?]+)/gi)) {
       const h = m[1].replace(/:\d+(?=\/|$)/, '').toLowerCase();
       const host = h.split('/')[0];
-      if (!(/^(localhost|127\.0\.0\.1|\[::1\]|::1)$/.test(host) || /(^|\.)(example|invalid)$/.test(host) || host === '${host}' || host.includes('${') || OWN_REPO.test(h))) bad.push(`${path.relative(ROOT, p)}: ${h}`);
+      if (!(/^(localhost|127\.0\.0\.1|\[::1\]|::1)$/.test(host) || /(^|\.)(example|invalid)$/.test(host) || (host === 'local.ping-devops.com' && path.basename(p) === 'docker-compose.yml') || host === '${host}' || host.includes('${') || OWN_REPO.test(h))) bad.push(`${path.relative(ROOT, p)}: ${h}`);
     }
   }
   assert.deepEqual(bad, []);
