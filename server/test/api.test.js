@@ -7,6 +7,17 @@ import { DEFAULT_AWS, EXTERNAL_ID, GATEWAY_PRINCIPAL, LARGE_MODEL, OTHER_PRINCIP
 const CRED = 'MOCK-api-credential-4417';
 const err = (r, status, code) => { assert.equal(r.status, status, r.text.slice(0, 200)); assert.equal(r.json.error, code); assert.ok(r.json.message); };
 
+test('GET /api/shelf answers the Demo Shelf URL from SHELF_URL (trailing slash trimmed), and null when unset', async () => {
+  const lab = await startLab({ env: { SHELF_URL: 'https://shelf.example:8443/demo-shelf/' } });
+  try {
+    const r = await lab.get('/api/shelf');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { shelfUrl: 'https://shelf.example:8443/demo-shelf' });
+  } finally { await lab.close(); }
+  const none = await startLab({ env: {} });
+  try { assert.deepEqual((await none.get('/api/shelf')).json, { shelfUrl: null }); } finally { await none.close(); }
+});
+
 test('GET /api/health is demo-health/1', async () => {
   const lab = await startLab();
   try {

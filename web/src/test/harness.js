@@ -7,9 +7,9 @@ import { REAL_HOWTO } from "../../../server/src/real.js";
 import { forgetWorkspace, workspaceId } from "../workspace.js";
 
 // Starts the lab and points the page's fetch at it. `overrides` maps a path (no query) to a function (init, url, pass) => Response, to force a 4xx/5xx.
-export async function startLab({ overrides = {}, customer = validateConfig({}), real } = {}) {
+export async function startLab({ overrides = {}, customer = validateConfig({}), real, env } = {}) {
   const health = createHealth({ demoId: "test", demoName: "test", runChecks: () => [], allPassed: () => true, intervalMs: 3_600_000 });
-  const { server, url } = await startHttpServer({ port: 0, host: "127.0.0.1", app: createApp({ health, customer, realConfig: { configured: false, reason: REAL_HOWTO }, ...(real !== undefined ? { real } : {}), log: () => {} }) });
+  const { server, url } = await startHttpServer({ port: 0, host: "127.0.0.1", app: createApp({ health, customer, realConfig: { configured: false, reason: REAL_HOWTO }, ...(real !== undefined ? { real } : {}), ...(env ? { env } : {}), log: () => {} }) });
   const base = url.replace(/\/$/, "");
   const nativeFetch = globalThis.fetch;
   const calls = [];
