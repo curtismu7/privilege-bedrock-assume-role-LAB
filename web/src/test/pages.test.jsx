@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STORIES } from "../../../server/src/stories.js";
 import { VERTICALS } from "../../../server/src/cast.js";
+import { AIRLINE } from "../../../server/src/brand/airlineBrand.js";
 import { SCENARIOS } from "../../../server/src/scenarios.js";
 import { rawDiagram } from "../../../server/src/diagramData.js";
 import { UNVERIFIED, SOURCED, LAB_MODEL, NOT_CLAIMED } from "../../../server/src/data.js";
@@ -22,7 +23,7 @@ describe("Stories and talk track", () => {
     expect(document.body.textContent).not.toMatch(/\{\{/);
     expect(text("stories-for")).toContain(VERTICALS.airlines.cast.castBrand);
     expect(screen.getByTestId("vertical-select")).toHaveValue("airlines");
-    expect(document.body.textContent).toContain("AirGuard Airlines");
+    expect(document.body.textContent).toContain(AIRLINE.name);
     expect(within(screen.getByTestId("talk-general")).getByText("Before you start")).toBeInTheDocument();
     await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
     await waitFor(() => expect(text("stories-for")).toContain(VERTICALS.finance.cast.castBrand));

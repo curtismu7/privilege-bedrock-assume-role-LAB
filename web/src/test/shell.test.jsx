@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { BANNER } from "../../../server/src/data.js";
 import { validateConfig } from "../../../server/src/customer.js";
 import { VERTICALS } from "../../../server/src/cast.js";
+import { AIRLINE, findRetiredNames } from "../../../server/src/brand/airlineBrand.js";
 import { jsonResponse } from "./harness.js";
 import { nav, screen, text, useLabHarness, userEvent, waitFor, within } from "./util.jsx";
 import App, { isPresenterKey, MODE_LINES } from "../App.jsx";
@@ -172,7 +173,7 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     await user.click(screen.getByTestId("mode-modal-ok")); // the modal is a dialog too: close it so the talk track is the only one
     await user.click(screen.getByTestId("talk-track-toggle"));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getAllByText(/AirGuard Airlines/).length).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText((_, el) => el.tagName === "P" && el.textContent.includes(AIRLINE.name)).length).toBeGreaterThan(0);
     expect(dialog.textContent).toMatch(/The role is assumed and the call is served/);
     expect(dialog.textContent).not.toMatch(/\{\{/);
     expect(dialog.textContent).toMatch(/\(continued\)/);
@@ -201,14 +202,19 @@ describe("shell: Real-or-mock modal, mode toggle, presenter, talk track, reset",
     expect(h.lab.calls.some((c) => c.path === "/api/reset" && c.method === "POST")).toBe(true);
   });
 
-  it("the default Assumed role page's intro names AirGuard Airlines; another vertical's intro names its own brand", async () => {
+  it("the default Assumed role page's intro names the shared airline; another vertical's intro keeps its own brand", async () => {
     const user = await h.mount();
-    await waitFor(() => expect(text("head-intro")).toMatch(/In this story the key serves the passenger-chat assistant at AirGuard Airlines\./));
+    await waitFor(() => expect(text("head-intro")).toContain(`In this story the key serves the passenger-chat assistant at ${AIRLINE.name}.`));
     await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
     await waitFor(() => expect(text("head-intro")).toMatch(/at Fabrikam Bank\./));
-    expect(text("head-intro")).not.toMatch(/AirGuard/);
+    expect(findRetiredNames(text("head-intro"))).toEqual([]);
     await nav(user, "Vertex AI");
     expect(text("head-intro")).not.toMatch(/In this story/);
+  });
+
+  it("an explicit customer airline brand still renders on the default page", async () => {
+    await h.mount({ customer: validateConfig({ cast: { brand: "Acme Air" } }) });
+    await waitFor(() => expect(text("head-intro")).toContain("In this story the key serves the passenger-chat assistant at Acme Air."));
   });
 
   it("every page has a first-level heading and the page's own intro line", async () => {
@@ -361,7 +367,7 @@ describe("a run in flight, a mode press that changes nothing, a deliberate hash 
     await waitFor(() => expect(text("mode-badge")).toBe("Mock"));
     expect(screen.getByTestId("vertical-select")).toHaveValue("finance");
     expect(text("head-intro")).toContain("Fabrikam Bank");
-    expect(text("head-intro")).not.toContain("AirGuard Airlines");
+    expect(findRetiredNames(text("head-intro"))).toEqual([]);
     expect(h.lab.calls.filter((c) => c.path === "/api/story").at(-1).search).toContain("vertical=finance");
   });
 

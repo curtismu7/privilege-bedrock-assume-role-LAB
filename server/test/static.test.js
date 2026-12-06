@@ -21,7 +21,7 @@ const isWorkflow = (p) => p.includes(`${path.sep}.github${path.sep}`);
 const mine = files.filter((p) => !p.endsWith('package-lock.json') && !p.endsWith('.sha256') && !p.endsWith('check-no-ai-attribution.sh') && !isWorkflow(p) && !p.includes(`${path.sep}web${path.sep}dist${path.sep}`));
 // Files copied byte for byte from the family's shared components (each pinned by its own test) or from a shared tool: their text is not this lab's.
 const VENDORED = [/web\/src\/(diagram-kit|top-menu|floating-dialog|gateway-trace|run-observability|talk-track)\//, /web\/src\/components\/(JsonPane|jsonpane)/, /web\/src\/standalone-ui\.css$/,
-  /server\/src\/(gatewayTrace|runObservability|diagramStudioValidate|health)\.js$/, /scripts\/(run-observability-checkPin|check-ui-standard)\./, /docs\/content-pack\.schema\.json$/];
+  /server\/src\/(gatewayTrace|runObservability|diagramStudioValidate|health)\.js$/, /server\/src\/brand\//, /scripts\/(run-observability-checkPin|check-ui-standard)\./, /docs\/content-pack\.schema\.json$/];
 const OWN_REPO = /^github\.com\/curtismu7\/privilege-bedrock-assume-role-LAB(\/|$)/i;
 const isVendored = (p) => VENDORED.some((re) => re.test(p.split(path.sep).join('/')));
 
@@ -74,7 +74,7 @@ test('the banner says what is simulated and labels the rest UNVERIFIED; the cons
 
 test('node:test is run with a glob, never a directory', () => {
   const pkg = JSON.parse(text(path.join(ROOT, 'server/package.json')));
-  assert.equal(pkg.scripts.test, 'node --test test/*.test.js');
+  assert.equal(pkg.scripts.test, 'node --test test/*.test.js src/brand/*.test.mjs');
   assert.equal(JSON.parse(text(path.join(ROOT, 'package.json'))).engines.node, '>=26');
 });
 
