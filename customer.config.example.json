@@ -3,5 +3,5 @@
   "name": "Privilege Bedrock assume-role LAB",
   "tagline": "An LLM key reaches Bedrock under an assumed IAM role and stores no cloud credential.",
   "vertical": "airlines",
-  "cast": { "brand": "AirGuard Airlines", "app": "the passenger-chat assistant", "task": "summarising the open rebooking cases for the week", "keyName": "passenger-chat-key", "owner": "the guest services platform team" }
+  "cast": { "brand": "PingAir Airlines", "app": "the passenger-chat assistant", "task": "summarising the open rebooking cases for the week", "keyName": "passenger-chat-key", "owner": "the guest services platform team" }
 }
